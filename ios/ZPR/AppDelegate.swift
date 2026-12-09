@@ -7,9 +7,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Музыка и звук воспроизводятся даже при включённом беззвучном режиме
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])
-        try? AVAudioSession.sharedInstance().setActive(true)
+        configureAudio()
 
         let w = UIWindow(frame: UIScreen.main.bounds)
         w.backgroundColor = UIColor(red: 0x17 / 255.0, green: 0x21 / 255.0, blue: 0x2B / 255.0, alpha: 1)
@@ -17,5 +15,17 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         w.makeKeyAndVisible()
         window = w
         return true
+    }
+
+    func applicationDidBecomeActive(_ application: UIApplication) {
+        configureAudio()
+    }
+
+    // Воспроизведение (в том числе при беззвучном режиме) и запись голоса/кружков одновременно
+    private func configureAudio() {
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.playAndRecord, mode: .default,
+                           options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP])
+        try? s.setActive(true)
     }
 }
