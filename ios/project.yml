@@ -1,0 +1,24 @@
+name: ZPR
+options:
+  bundleIdPrefix: ru.zpr
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  ZPR:
+    type: application
+    platform: iOS
+    sources:
+      - path: ZPR
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ru.zpr.chat
+        PRODUCT_NAME: ZPR
+        INFOPLIST_FILE: ZPR/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO
