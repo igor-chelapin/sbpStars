@@ -36,5 +36,7 @@
 	<key>NSMicrophoneUsageDescription</key><string>Микрофон нужен для звонков и голосовых сообщений.</string>
 	<key>NSPhotoLibraryUsageDescription</key><string>Доступ к фото нужен, чтобы отправлять изображения и видео в чаты.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key><string>Доступ нужен, чтобы сохранять фото и видео из чатов.</string>
+	<key>UIFileSharingEnabled</key><true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key><true/>
 </dict>
 </plist>
