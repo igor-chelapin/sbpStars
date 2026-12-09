@@ -3,6 +3,8 @@ on:
   push:
     branches: [ios-build]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: macos-15
@@ -29,3 +31,14 @@ jobs:
         with:
           name: ZPR-ipa
           path: ios/ZPR.ipa
+      - name: Publish IPA to ipa branch
+        working-directory: ${{ github.workspace }}
+        run: |
+          mkdir /tmp/out && cp ios/ZPR.ipa /tmp/out/
+          cd /tmp/out
+          git init -q -b ipa
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add ZPR.ipa
+          git commit -qm "ZPR.ipa build ${{ github.run_number }}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ipa
