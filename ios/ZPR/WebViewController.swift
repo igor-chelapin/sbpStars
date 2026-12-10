@@ -236,13 +236,26 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         try? text.write(to: url, atomically: true, encoding: .utf8)
     }
 
+    // Дата окончания подписи приложения (из embedded.mobileprovision), мс; 0 — не удалось определить
+    private func signExpiryMs() -> Int64 {
+        guard let path = Bundle.main.path(forResource: "embedded", ofType: "mobileprovision"),
+              let d = FileManager.default.contents(atPath: path),
+              let a = d.range(of: Data("<?xml".utf8)),
+              let b = d.range(of: Data("</plist>".utf8)) else { return 0 }
+        let xml = d.subdata(in: a.lowerBound..<b.upperBound)
+        guard let o = try? PropertyListSerialization.propertyList(from: xml, options: [], format: nil) as? [String: Any],
+              let date = o["ExpirationDate"] as? Date else { return 0 }
+        return Int64(date.timeIntervalSince1970 * 1000)
+    }
+
     private func bridgeScript() -> String {
         let data = (try? JSONSerialization.data(withJSONObject: loadKeyFiles())) ?? Data("{}".utf8)
         let json = String(data: data, encoding: .utf8) ?? "{}"
+        let exp = signExpiryMs()
         return """
         (function(){var K=\(json);
         var q=function(o){try{window.webkit.messageHandlers.zpr.postMessage(o)}catch(e){}};
-        window.ZPRApp={ios:true,
+        window.ZPRApp={ios:true,signExp:\(exp),
         begin:function(n,m){q({a:'begin',n:n,m:m})},
         append:function(b){q({a:'append',b:b})},
         end:function(){q({a:'end'})},
