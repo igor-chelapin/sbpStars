@@ -36,6 +36,8 @@
 	<key>NSMicrophoneUsageDescription</key><string>Микрофон нужен для звонков и голосовых сообщений.</string>
 	<key>NSPhotoLibraryUsageDescription</key><string>Доступ к фото нужен, чтобы отправлять изображения и видео в чаты.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key><string>Доступ нужен, чтобы сохранять фото и видео из чатов.</string>
+	<key>CFBundleURLTypes</key>
+	<array><dict><key>CFBundleURLName</key><string>ru.zpr.chat</string><key>CFBundleURLSchemes</key><array><string>zpr</string></array></dict></array>
 	<key>UIFileSharingEnabled</key><true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key><true/>
 </dict>

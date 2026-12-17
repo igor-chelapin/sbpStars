@@ -19,6 +19,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func applicationDidBecomeActive(_ application: UIApplication) {
         configureAudio()
+        (window?.rootViewController as? WebViewController)?.checkShare()
+    }
+
+    func application(_ app: UIApplication, open url: URL,
+                     options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        (window?.rootViewController as? WebViewController)?.handleURL(url)
+        return true
     }
 
     // Воспроизведение (в том числе при беззвучном режиме) и запись голоса/кружков одновременно

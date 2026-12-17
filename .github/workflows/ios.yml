@@ -26,19 +26,23 @@ jobs:
         run: |
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/ZPR.app Payload/
+          zip -qry ZPR-share.ipa Payload
+          rm -rf Payload/ZPR.app/PlugIns
           zip -qry ZPR.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
           name: ZPR-ipa
-          path: ios/ZPR.ipa
+          path: |
+            ios/ZPR.ipa
+            ios/ZPR-share.ipa
       - name: Publish IPA to ipa branch
         working-directory: ${{ github.workspace }}
         run: |
-          mkdir /tmp/out && cp ios/ZPR.ipa /tmp/out/
+          mkdir /tmp/out && cp ios/ZPR.ipa ios/ZPR-share.ipa /tmp/out/
           cd /tmp/out
           git init -q -b ipa
           git config user.name "github-actions"
           git config user.email "actions@users.noreply.github.com"
-          git add ZPR.ipa
+          git add ZPR.ipa ZPR-share.ipa
           git commit -qm "ZPR.ipa build ${{ github.run_number }}"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ipa

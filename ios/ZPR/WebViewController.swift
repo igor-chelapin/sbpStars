@@ -1,5 +1,8 @@
 import UIKit
 import WebKit
+import PhotosUI
+import AVFoundation
+import UniformTypeIdentifiers
 
 private final class WeakHandler: NSObject, WKScriptMessageHandler {
     weak var target: WKScriptMessageHandler?
@@ -9,7 +12,16 @@ private final class WeakHandler: NSObject, WKScriptMessageHandler {
     }
 }
 
-final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate {
+private final class ReplyHandler: NSObject, WKScriptMessageHandlerWithReply {
+    weak var target: WebViewController?
+    init(_ t: WebViewController) { target = t }
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        if let t = target { t.handleReply(m, replyHandler) } else { replyHandler(nil, "gone") }
+    }
+}
+
+final class WebViewController: UIViewController, PHPickerViewControllerDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate {
     static let home = URL(string: "https://mebelfit.bitgems.online/talk/")!
     static let trustedSuffix = "bitgems.online"
     private let bg = UIColor(red: 0x17 / 255.0, green: 0x21 / 255.0, blue: 0x2B / 255.0, alpha: 1)
@@ -17,6 +29,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var outHandle: FileHandle?
     private var outURL: URL?
     private var downloads: [ObjectIdentifier: URL] = [:]
+    private var regFiles: [String: URL] = [:]
+    static let groupId = "group.ru.zpr.chat"
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
@@ -28,6 +42,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         cfg.websiteDataStore = WKWebsiteDataStore.default()
         let ucc = WKUserContentController()
         ucc.add(WeakHandler(self), name: "zpr")
+        ucc.addScriptMessageHandler(ReplyHandler(self), contentWorld: .page, name: "zprr")
         ucc.addUserScript(WKUserScript(source: bridgeScript(), injectionTime: .atDocumentStart, forMainFrameOnly: true))
         cfg.userContentController = ucc
 
@@ -262,7 +277,11 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         saveKeys:function(u,t){K[u]=t;q({a:'keys',u:u,t:t});return true},
         loadKeys:function(u){return K[u]||''},
         keysAccess:function(){return true},
-        keysPerm:function(){}};})();
+        keysPerm:function(){},
+        download:function(u,t,n,m){q({a:'dl',u:u,t:t,n:n,m:m})},
+        pickVideo:function(){q({a:'pickvid'})},
+        _pend:'',
+        shareTake:function(){var p=this._pend;this._pend='';return p}};})();
         """
     }
 
@@ -291,6 +310,12 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             if let u = u { share(u) }
         case "keys":
             if let uid = d["u"] as? String, let t = d["t"] as? String { saveKeys(uid, t) }
+        case "dl":
+            if let u = d["u"] as? String, let t = d["t"] as? String {
+                nativeDownload(u, t, (d["n"] as? String) ?? "file")
+            }
+        case "pickvid":
+            pickVideo()
         default:
             break
         }
@@ -314,5 +339,177 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         downloads.removeValue(forKey: ObjectIdentifier(download))
+    }
+
+    // MARK: Нативное скачивание потоком
+
+    private func js(_ code: String) {
+        DispatchQueue.main.async { self.web.evaluateJavaScript(code, completionHandler: nil) }
+    }
+
+    private func jsStr(_ t: String) -> String {
+        if let d = try? JSONSerialization.data(withJSONObject: [t]), let x = String(data: d, encoding: .utf8) {
+            return String(x.dropFirst().dropLast())
+        }
+        return "\"\""
+    }
+
+    private func toastJS(_ t: String) {
+        js("window.__zprMsg&&window.__zprMsg(\(jsStr(t)))")
+    }
+
+    private func nativeDownload(_ urlStr: String, _ token: String, _ name: String) {
+        guard let u = URL(string: urlStr), u.scheme == "https", isTrusted(u.host) else { return }
+        var req = URLRequest(url: u)
+        req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        req.timeoutInterval = 120
+        toastJS("Скачивание: " + name)
+        let task = URLSession.shared.downloadTask(with: req) { [weak self] tmp, resp, err in
+            guard let self = self else { return }
+            guard let tmp = tmp, let h = resp as? HTTPURLResponse, h.statusCode == 200 else {
+                self.toastJS("Не удалось скачать файл")
+                return
+            }
+            let dest = self.shareDir().appendingPathComponent(self.safeName(name))
+            try? FileManager.default.removeItem(at: dest)
+            do {
+                try FileManager.default.moveItem(at: tmp, to: dest)
+                self.share(dest)
+            } catch {
+                self.toastJS("Не удалось сохранить файл")
+            }
+        }
+        task.resume()
+    }
+
+    // MARK: Чтение файлов для веб-части (по кускам)
+
+    func handleReply(_ m: WKScriptMessage, _ reply: @escaping (Any?, String?) -> Void) {
+        guard isTrusted(m.frameInfo.request.url?.host),
+              let d = m.body as? [String: Any], (d["a"] as? String) == "read",
+              let id = d["id"] as? String, let url = regFiles[id],
+              let off = d["off"] as? Int, let len = d["len"] as? Int, len > 0, len <= 4_194_304 else {
+            reply(nil, "bad")
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let h = try FileHandle(forReadingFrom: url)
+                defer { try? h.close() }
+                try h.seek(toOffset: UInt64(off))
+                let data = try h.read(upToCount: len) ?? Data()
+                reply(data.base64EncodedString(), nil)
+            } catch {
+                reply(nil, "read")
+            }
+        }
+    }
+
+    private func registerFile(_ url: URL) -> String {
+        let id = UUID().uuidString
+        regFiles[id] = url
+        return id
+    }
+
+    // MARK: Видео со сжатием
+
+    private func pickVideo() {
+        DispatchQueue.main.async {
+            var cfg = PHPickerConfiguration(photoLibrary: .shared())
+            cfg.filter = .videos
+            cfg.selectionLimit = 1
+            cfg.preferredAssetRepresentationMode = .current
+            let p = PHPickerViewController(configuration: cfg)
+            p.delegate = self
+            var top: UIViewController = self
+            while let x = top.presentedViewController { top = x }
+            top.present(p, animated: true)
+        }
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let r = results.first else { return }
+        let ip = r.itemProvider
+        guard ip.hasItemConformingToTypeIdentifier(UTType.movie.identifier) else { return }
+        toastJS("Сжатие видео…")
+        ip.loadFileRepresentation(forTypeIdentifier: UTType.movie.identifier) { [weak self] url, _ in
+            guard let self = self, let url = url else { self?.toastJS("Не удалось открыть видео"); return }
+            let tmpIn = self.shareDir().appendingPathComponent("in-" + UUID().uuidString + "." + (url.pathExtension.isEmpty ? "mov" : url.pathExtension))
+            do { try FileManager.default.copyItem(at: url, to: tmpIn) } catch { self.toastJS("Не удалось открыть видео"); return }
+            self.compress(tmpIn)
+        }
+    }
+
+    private func compress(_ input: URL) {
+        let asset = AVURLAsset(url: input)
+        let out = shareDir().appendingPathComponent("video-" + String(UUID().uuidString.prefix(8)) + ".mp4")
+        try? FileManager.default.removeItem(at: out)
+        guard let ex = AVAssetExportSession(asset: asset, presetName: AVAssetExportPreset1280x720) else {
+            toastJS("Сжатие недоступно, отправьте через «Фото или видео»")
+            return
+        }
+        ex.outputURL = out
+        ex.outputFileType = .mp4
+        ex.shouldOptimizeForNetworkUse = true
+        ex.exportAsynchronously { [weak self] in
+            guard let self = self else { return }
+            defer { try? FileManager.default.removeItem(at: input) }
+            guard ex.status == .completed,
+                  let size = (try? FileManager.default.attributesOfItem(atPath: out.path))?[.size] as? Int else {
+                self.toastJS("Не удалось сжать видео")
+                return
+            }
+            let id = self.registerFile(out)
+            let o: [String: Any] = ["id": id, "name": out.lastPathComponent, "type": "video/mp4", "size": size]
+            if let d = try? JSONSerialization.data(withJSONObject: o), let t = String(data: d, encoding: .utf8) {
+                self.js("window.__zprVid&&window.__zprVid(" + t + ")")
+            }
+        }
+    }
+
+    // MARK: «Поделиться в Z.P.R.»
+
+    func handleURL(_ url: URL) {
+        guard url.scheme == "zpr" else { return }
+        if let c = URLComponents(url: url, resolvingAgainstBaseURL: false),
+           let t = c.queryItems?.first(where: { $0.name == "text" })?.value, !t.isEmpty {
+            setPending(text: t, files: [])
+        }
+        checkShare()
+    }
+
+    private func setPending(text: String, files: [[String: Any]]) {
+        let o: [String: Any] = ["text": text, "files": files]
+        guard let d = try? JSONSerialization.data(withJSONObject: o), let t = String(data: d, encoding: .utf8) else { return }
+        js("window.ZPRApp&&(window.ZPRApp._pend=" + jsStr(t) + ")")
+    }
+
+    func checkShare() {
+        guard let root = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: WebViewController.groupId) else { return }
+        let dir = root.appendingPathComponent("share", isDirectory: true)
+        let pj = dir.appendingPathComponent("pending.json")
+        if let old = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]) {
+            for u in old where u.lastPathComponent != "pending.json" {
+                if let d = (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
+                   Date().timeIntervalSince(d) > 86400 { try? FileManager.default.removeItem(at: u) }
+            }
+        }
+        guard let data = try? Data(contentsOf: pj),
+              let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        try? FileManager.default.removeItem(at: pj)
+        var files: [[String: Any]] = []
+        for f in (o["files"] as? [[String: Any]]) ?? [] {
+            guard let rel = f["path"] as? String else { continue }
+            let u = dir.appendingPathComponent(rel)
+            guard FileManager.default.fileExists(atPath: u.path) else { continue }
+            let size = (try? FileManager.default.attributesOfItem(atPath: u.path))?[.size] as? Int ?? 0
+            let id = registerFile(u)
+            files.append(["id": id, "name": (f["name"] as? String) ?? u.lastPathComponent,
+                          "type": (f["type"] as? String) ?? "application/octet-stream", "size": size, "ios": 1])
+        }
+        let text = (o["text"] as? String) ?? ""
+        if text.isEmpty && files.isEmpty { return }
+        setPending(text: text, files: files)
     }
 }
