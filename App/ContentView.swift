@@ -7,8 +7,10 @@ struct ContentView: View {
     @State private var replyConfig: TranslationSession.Configuration?
 
     var body: some View {
-        VStack(spacing: 12) {
-            Text("Перевод: English → Русский").font(.headline).padding(.top, 8)
+        ZStack {
+        NeonBackground()
+        VStack(spacing: 10) {
+            Heroine(lines: [model.listening ? "Слушаю внимательно…" : "Нажми «Слушать», и я помогу!"], height: 96)
 
             Picker("Голос", selection: $model.voiceMode) {
                 Text("Авто").tag(VoiceMode.auto)
@@ -44,9 +46,9 @@ struct ContentView: View {
             Text(model.status).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
 
             HStack {
-                Button("Русский голос") { model.testVoice() }.buttonStyle(.bordered)
-                Button("Голос Ли") { model.testLee() }.buttonStyle(.bordered)
-                Button("Очистить") { model.lines.removeAll() }.buttonStyle(.bordered)
+                Button("Русский голос") { model.testVoice() }.buttonStyle(.glass)
+                Button("Голос Ли") { model.testLee() }.buttonStyle(.glass)
+                Button("Очистить") { model.lines.removeAll() }.buttonStyle(.glass)
             }
 
             Button {
@@ -55,7 +57,7 @@ struct ContentView: View {
                 Text(model.replying ? "Готово" : "Ответить по-русски")
                     .font(.title2.bold()).frame(maxWidth: .infinity).padding(.vertical, 12)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
             .tint(model.replying ? .orange : .green)
 
             Button {
@@ -64,10 +66,11 @@ struct ContentView: View {
                 Text(model.listening && !model.replying ? "Стоп" : "Слушать")
                     .font(.title2.bold()).frame(maxWidth: .infinity).padding(.vertical, 12)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
             .tint(model.listening && !model.replying ? .red : .blue)
         }
         .padding()
+        }
         .onAppear {
             if config == nil {
                 config = TranslationSession.Configuration(

@@ -2,7 +2,7 @@ name: Perevod
 options:
   bundleIdPrefix: com.zpr
   deploymentTarget:
-    iOS: "18.0"
+    iOS: "26.0"
 targets:
   Perevod:
     type: application
