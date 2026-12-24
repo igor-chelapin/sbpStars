@@ -6,7 +6,7 @@ import UIKit
 enum VoiceMode { case auto, male, female }
 
 struct Phrase { let text: String; let female: Bool }
-struct Line: Identifiable { let id = UUID(); let en: String; let ru: String; let female: Bool }
+struct Line: Identifiable { let id = UUID(); let en: String; let ru: String; let female: Bool; var mine = false }
 
 /// Feeds microphone buffers to the current recognition request and collects voice pitch.
 final class Feed: @unchecked Sendable {
@@ -68,10 +68,17 @@ final class Interpreter: NSObject, ObservableObject, AVSpeechSynthesizerDelegate
     @Published var listening = false
     @Published var voiceMode: VoiceMode = .auto
 
+    @Published var replying = false
+    private var answer = ""
+
     let phrases: AsyncStream<Phrase>
+    let replies: AsyncStream<String>
+    private let replyOutput: AsyncStream<String>.Continuation
     private let output: AsyncStream<Phrase>.Continuation
 
-    private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+    private let english = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+    private let russian = SFSpeechRecognizer(locale: Locale(identifier: "ru-RU"))
+    private var recognizer: SFSpeechRecognizer? { replying ? russian : english }
     private let engine = AVAudioEngine()
     private let synth = AVSpeechSynthesizer()
     private let feed = Feed()
@@ -84,6 +91,9 @@ final class Interpreter: NSObject, ObservableObject, AVSpeechSynthesizerDelegate
         var c: AsyncStream<Phrase>.Continuation!
         phrases = AsyncStream { c = $0 }
         output = c
+        var r: AsyncStream<String>.Continuation!
+        replies = AsyncStream { r = $0 }
+        replyOutput = r
         super.init()
         synth.delegate = self
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] _ in
@@ -92,7 +102,8 @@ final class Interpreter: NSObject, ObservableObject, AVSpeechSynthesizerDelegate
         NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.listening, !self.engine.isRunning else { return }
-                self.stop(); self.start()
+                let reply = self.replying
+                self.stop(); self.replying = reply; self.start()
             }
         }
     }
@@ -134,7 +145,7 @@ final class Interpreter: NSObject, ObservableObject, AVSpeechSynthesizerDelegate
             engine.prepare()
             try engine.start()
             listening = true
-            status = "Слушаю английскую речь…"
+            status = replying ? "Говорите по-русски, потом нажмите «Готово»" : "Слушаю английскую речь…"
             UIApplication.shared.isIdleTimerDisabled = true
             newRequest()
         } catch {
@@ -142,9 +153,35 @@ final class Interpreter: NSObject, ObservableObject, AVSpeechSynthesizerDelegate
         }
     }
 
+    /// Records the user's answer in Russian.
+    func startReply() {
+        stop()
+        synth.stopSpeaking(at: .immediate)
+        feed.muted = false
+        answer = ""
+        replying = true
+        start()
+    }
+
+    func finishReply() {
+        collect()
+        let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        answer = ""
+        stop()
+        if text.isEmpty { status = "Ничего не услышал, нажмите «Ответить» ещё раз" }
+        else { status = "Перевожу ваш ответ…"; replyOutput.yield(text) }
+    }
+
+    private func collect() {
+        let t = partial.trimmingCharacters(in: .whitespacesAndNewlines)
+        partial = ""
+        if !t.isEmpty { answer += (answer.isEmpty ? "" : " ") + t }
+    }
+
     func stop() {
-        guard listening else { return }
-        flush()
+        guard listening else { replying = false; return }
+        if replying { partial = "" } else { flush() }
+        replying = false
         listening = false
         generation += 1
         silence?.cancel()
@@ -177,12 +214,13 @@ final class Interpreter: NSObject, ObservableObject, AVSpeechSynthesizerDelegate
                 guard current == self.generation, self.listening else { return }
                 if let text, !text.isEmpty, text != self.partial {
                     self.partial = text
-                    self.waitForPause()
+                    if !self.replying { self.waitForPause() }
                 }
                 if final {
-                    self.flush(); self.newRequest()
+                    self.replying ? self.collect() : self.flush()
+                    self.newRequest()
                 } else if failed {
-                    self.flush()
+                    self.replying ? self.collect() : self.flush()
                     try? await Task.sleep(for: .milliseconds(500))
                     if current == self.generation { self.newRequest() }
                 }
@@ -216,6 +254,35 @@ final class Interpreter: NSObject, ObservableObject, AVSpeechSynthesizerDelegate
         speak(ru, female: female)
     }
 
+    func addReply(ru: String, en: String) {
+        lines.append(Line(en: en, ru: ru, female: false, mine: true))
+        status = "Повторите вслух, потом нажмите «Слушать»"
+        sayEnglish(en)
+    }
+
+    private func lee() -> AVSpeechSynthesisVoice? {
+        let en = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") }
+        let named = en.filter {
+            let n = $0.name.lowercased()
+            return n == "lee" || n == "ли" || n.hasPrefix("lee ") || n.hasPrefix("ли ") || $0.identifier.lowercased().hasSuffix(".lee")
+        }
+        return named.max { $0.quality.rawValue < $1.quality.rawValue }
+            ?? AVSpeechSynthesisVoice(language: "en-US")
+    }
+
+    func sayEnglish(_ text: String) {
+        let u = AVSpeechUtterance(string: text)
+        u.voice = lee()
+        u.rate = 0.42
+        play(u)
+    }
+
+    func testLee() {
+        if !listening { try? setupSession() }
+        status = "Английский голос: \(lee()?.name ?? "не найден")"
+        sayEnglish("Hello! I will tell you what to say.")
+    }
+
     private func voice(female: Bool) -> AVSpeechSynthesisVoice? {
         let ru = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("ru") }
         let names = female ? ["milena", "милена"] : ["yuri", "юрий"]
@@ -229,6 +296,10 @@ final class Interpreter: NSObject, ObservableObject, AVSpeechSynthesizerDelegate
         let u = AVSpeechUtterance(string: text)
         u.voice = voice(female: female)
         u.rate = 0.52
+        play(u)
+    }
+
+    private func play(_ u: AVSpeechUtterance) {
         // without headphones the phone would hear itself
         if AVAudioSession.sharedInstance().currentRoute.outputs.contains(where: { $0.portType == .builtInSpeaker }) {
             feed.muted = true

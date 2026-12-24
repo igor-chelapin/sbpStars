@@ -4,6 +4,7 @@ import Translation
 struct ContentView: View {
     @StateObject private var model = Interpreter()
     @State private var config: TranslationSession.Configuration?
+    @State private var replyConfig: TranslationSession.Configuration?
 
     var body: some View {
         VStack(spacing: 12) {
@@ -21,11 +22,17 @@ struct ContentView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         ForEach(model.lines) { line in
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(line.en).font(.subheadline).foregroundStyle(.secondary)
-                                Text(line.ru).font(.title3)
+                                Text(line.mine ? "Вы: " + line.ru : line.en)
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                                Text(line.mine ? line.en : line.ru)
+                                    .font(line.mine ? .title2.bold() : .title3)
+                                    .foregroundStyle(line.mine ? Color.green : Color.primary)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .onTapGesture { model.speak(line.ru, female: line.female) }
+                            .onTapGesture {
+                                if line.mine { model.sayEnglish(line.en) }
+                                else { model.speak(line.ru, female: line.female) }
+                            }
                             .id(line.id)
                         }
                         Text(model.partial).italic().foregroundStyle(.secondary).id("partial")
@@ -37,18 +44,28 @@ struct ContentView: View {
             Text(model.status).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
 
             HStack {
-                Button("Проверить голос") { model.testVoice() }.buttonStyle(.bordered)
+                Button("Русский голос") { model.testVoice() }.buttonStyle(.bordered)
+                Button("Голос Ли") { model.testLee() }.buttonStyle(.bordered)
                 Button("Очистить") { model.lines.removeAll() }.buttonStyle(.bordered)
             }
 
             Button {
-                model.listening ? model.stop() : model.start()
+                model.replying ? model.finishReply() : model.startReply()
             } label: {
-                Text(model.listening ? "Стоп" : "Слушать")
+                Text(model.replying ? "Готово" : "Ответить по-русски")
                     .font(.title2.bold()).frame(maxWidth: .infinity).padding(.vertical, 12)
             }
             .buttonStyle(.borderedProminent)
-            .tint(model.listening ? .red : .blue)
+            .tint(model.replying ? .orange : .green)
+
+            Button {
+                model.listening && !model.replying ? model.stop() : listen()
+            } label: {
+                Text(model.listening && !model.replying ? "Стоп" : "Слушать")
+                    .font(.title2.bold()).frame(maxWidth: .infinity).padding(.vertical, 12)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(model.listening && !model.replying ? .red : .blue)
         }
         .padding()
         .onAppear {
@@ -56,6 +73,9 @@ struct ContentView: View {
                 config = TranslationSession.Configuration(
                     source: Locale.Language(identifier: "en"),
                     target: Locale.Language(identifier: "ru"))
+                replyConfig = TranslationSession.Configuration(
+                    source: Locale.Language(identifier: "ru"),
+                    target: Locale.Language(identifier: "en"))
             }
         }
         .translationTask(config) { session in
@@ -70,5 +90,22 @@ struct ContentView: View {
                 }
             }
         }
+        .background {
+            Color.clear.translationTask(replyConfig) { session in
+                for await text in model.replies {
+                    do {
+                        let result = try await session.translate(text)
+                        model.addReply(ru: text, en: result.targetText)
+                    } catch {
+                        model.status = "Ошибка перевода: \(error.localizedDescription)"
+                    }
+                }
+            }
+        }
+    }
+
+    private func listen() {
+        if model.replying { model.stop() }
+        model.start()
     }
 }
