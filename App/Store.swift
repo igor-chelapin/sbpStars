@@ -19,9 +19,12 @@ final class Store: ObservableObject {
     @Published var marks: [String: Mark] = [:] { didSet { save(marks, "marks.json") } }
     @Published var entries: [Entry] = [] { didSet { save(entries, "money.json") } }
 
+    @Published var memory: [String] = [] { didSet { save(memory, "yuki.json") } }
+
     init() {
         marks = load("marks.json") ?? [:]
         entries = load("money.json") ?? []
+        memory = load("yuki.json") ?? []
     }
 
     private func url(_ name: String) -> URL {

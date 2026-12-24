@@ -48,6 +48,7 @@ extension View {
 struct Heroine: View {
     let lines: [String]
     var height: CGFloat = 150
+    var talking = false
     @State private var blink = false
     @State private var happy = false
     @State private var index = 0
@@ -61,7 +62,7 @@ struct Heroine: View {
                     Image("n_back").resizable().scaledToFit()
                         .rotationEffect(.degrees(sin(t * 1.4) * 1.6), anchor: .top)
                     Group {
-                        Image(happy ? "n_happy" : "n_base").resizable().scaledToFit()
+                        Image(happy || (talking && Int(t * 7) % 2 == 0) ? "n_happy" : "n_base").resizable().scaledToFit()
                         Image(happy || blink ? "n_closed" : "n_eyes").resizable().scaledToFit()
                         Image("n_front").resizable().scaledToFit()
                             .rotationEffect(.degrees(sin(t * 1.4 + 0.7) * 0.7), anchor: .top)

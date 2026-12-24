@@ -1,9 +1,9 @@
 import SwiftUI
 
-private let incomeCategories = ["Зарплата", "Аванс", "Премия", "Подработка", "Другое"]
-private let expenseCategories = ["Еда", "Транспорт", "Жильё", "Связь", "Покупки", "Здоровье", "Отдых", "Другое"]
+let incomeCategories = ["Зарплата", "Аванс", "Премия", "Подработка", "Другое"]
+let expenseCategories = ["Еда", "Транспорт", "Жильё", "Связь", "Покупки", "Здоровье", "Отдых", "Другое"]
 
-private func rub(_ v: Double) -> String {
+func rub(_ v: Double) -> String {
     v.formatted(.number.precision(.fractionLength(0...2)).locale(Locale(identifier: "ru_RU"))) + " ₽"
 }
 

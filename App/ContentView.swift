@@ -71,6 +71,7 @@ struct ContentView: View {
         }
         .padding()
         }
+        .onDisappear { model.stop() }
         .onAppear {
             if config == nil {
                 config = TranslationSession.Configuration(
