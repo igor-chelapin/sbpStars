@@ -60,19 +60,51 @@ struct Player: UIViewRepresentable {
         web.scrollView.isScrollEnabled = false
         web.isUserInteractionEnabled = false
         // YouTube refuses embeds without a referrer, hence the base URL.
-        let src = "https://www.youtube.com/embed/\(id)?autoplay=1&playsinline=1&controls=0&loop=1&playlist=\(id)&rel=0&enablejsapi=1&mute=\(muted ? 1 : 0)"
+        // It starts muted (always allowed to autoplay) and turns the sound on once it is playing.
         web.loadHTMLString("""
         <meta name="viewport" content="width=device-width,initial-scale=1">
-        <body style="margin:0;background:#000"><iframe id="p" src="\(src)" referrerpolicy="strict-origin-when-cross-origin"
-        allow="autoplay; encrypted-media" style="border:0;width:100vw;height:100vh"></iframe></body>
+        <body style="margin:0;background:#000"><style>iframe{border:0;width:100vw;height:100vh}</style><div id="p"></div>
+        <script>
+        var player, ready = false, play = true, sound = \(!muted), blocked = false, asked = false;
+        function apply() {
+          if (!ready) return;
+          if (!play) { player.pauseVideo(); return; }
+          if (!sound || blocked) player.mute();
+          player.playVideo();
+        }
+        function set(p, s) {
+          if (s !== sound) { blocked = false; asked = false; }
+          play = p; sound = s; apply();
+          if (ready && s && !blocked && player.getPlayerState() === 1) player.unMute();
+        }
+        function onYouTubeIframeAPIReady() {
+          player = new YT.Player('p', { videoId: '\(id)',
+            playerVars: { autoplay: 1, mute: 1, playsinline: 1, controls: 0, rel: 0, origin: 'https://zpr-web.online' },
+            events: {
+              onReady: function () {
+                ready = true; apply();
+                var tries = 0, timer = setInterval(function () {
+                  if (++tries > 10 || player.getPlayerState() === 1 || !play) clearInterval(timer); else apply();
+                }, 500);
+              },
+              onStateChange: function (e) {
+                if (e.data === 0) { player.seekTo(0); player.playVideo(); }
+                if (e.data === 1 && sound && !blocked && !asked) {
+                  asked = true; player.unMute();
+                  setTimeout(function () { if (play && player.getPlayerState() !== 1) { blocked = true; apply(); } }, 600);
+                }
+              }
+            }
+          });
+        }
+        </script>
+        <script src="https://www.youtube.com/iframe_api"></script>
         """, baseURL: URL(string: "https://zpr-web.online"))
         return web
     }
 
     func updateUIView(_ web: WKWebView, context: Context) {
-        for command in [playing ? "playVideo" : "pauseVideo", muted ? "mute" : "unMute"] {
-            web.evaluateJavaScript("document.getElementById('p')?.contentWindow.postMessage(JSON.stringify({event:'command',func:'\(command)',args:[]}),'*')")
-        }
+        web.evaluateJavaScript("typeof set === 'function' && set(\(playing), \(!muted))")
     }
 
     static func dismantleUIView(_ web: WKWebView, coordinator: ()) { web.loadHTMLString("", baseURL: nil) }
