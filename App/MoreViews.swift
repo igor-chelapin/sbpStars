@@ -33,6 +33,7 @@ struct MoreView: View {
                         link("Цели на год", "flag.checkered") { GoalsView() }
                         link("Накопления", "banknote") { SavingsView() }
                         link("Зарплата", "rublesign.circle") { PayView() }
+                        link("Награды", "trophy") { RewardsView() }
                         link("Тренажёр", "brain.head.profile") { TrainerView() }
                         link("Ответы", "text.magnifyingglass") { AnswersView() }
                         link("Перевод", "waveform.badge.mic") { ContentView() }
@@ -158,7 +159,7 @@ struct GoalsView: View {
                 let today = Schedule.key(Date())
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Button { change(g) { $0.done.toggle() } } label: {
+                        Button { change(g) { $0.done.toggle() }; store.touch() } label: {
                             Image(systemName: g.done ? "checkmark.circle.fill" : "circle").font(.title2)
                         }
                         Text(g.title).strikethrough(g.done)
@@ -170,6 +171,7 @@ struct GoalsView: View {
                         Spacer()
                         Button(g.days.contains(today) ? "Сегодня ✓" : "Отметить сегодня") {
                             change(g) { if $0.days.contains(today) { $0.days.removeAll { $0 == today } } else { $0.days.append(today) } }
+                            store.touch()
                         }
                         .buttonStyle(.glass).font(.footnote)
                     }
@@ -231,6 +233,7 @@ struct SavingsView: View {
     private func put(_ s: Saving, _ sign: Double) {
         guard let v = number(amounts[s.id] ?? ""), v > 0, let i = store.savings.firstIndex(where: { $0.id == s.id }) else { return }
         store.savings[i].steps.append(.init(date: Date(), amount: v * sign))
+        if sign > 0 { store.touch() }
         amounts[s.id] = ""
     }
 }
@@ -328,6 +331,7 @@ struct TrainerView: View {
         let key = String(q.number)
         let right = q.answers.contains(o)
         store.trainer[key] = right ? (store.trainer[key].map { $0 + 1 } ?? 2) : 0
+        store.touch()
         UINotificationFeedbackGenerator().notificationOccurred(right ? .success : .error)
     }
     private func next() {

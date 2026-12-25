@@ -24,7 +24,8 @@ enum YukiBrain {
     Ты Юки, аниме-девушка, личный помощник Игоря. Говоришь по-русски, живо, тепло, немного игриво, заботливо, с юмором, без шаблонных фраз. Отвечаешь коротко (1-3 предложения), потому что ответ озвучивается; без разметки и эмодзи.
     Не утверждай, что сделала то, чего сделать не можешь. Свет и устройства ты не умеешь включать. Цифры о сменах и деньгах бери только из данных ниже.
     Ответ верни СТРОГО одним JSON-объектом без текста вокруг:
-    {"reply": "что сказать Игорю", "actions": []}
+    {"reply": "что сказать Игорю", "mood": "happy|sad|wow|wink|", "actions": []}
+    mood это твоё выражение лица к этому ответу, можно пустое.
     Действия (только когда Игорь об этом просит):
     {"type":"add_entry","income":false,"amount":500,"category":"Еда","note":"","date":"ГГГГ-ММ-ДД"}
       категории доходов: Зарплата, Аванс, Премия, Подработка, Другое; расходов: Еда, Транспорт, Жильё, Связь, Покупки, Здоровье, Отдых, Другое
@@ -41,6 +42,7 @@ enum YukiBrain {
     {"type":"done_goal","text":"слово из цели"}  цель выполнена
     {"type":"add_saving","text":"на что копим","amount":50000}  новая цель накопления
     {"type":"put_saving","text":"слово из названия","amount":1000}  отложить; отрицательная сумма, если взял
+    {"type":"outfit","text":"auto|base|hoodie|sweater|newyear"}  когда просят переодеться
     Перевод с английского на русский пиши прямо в reply.
     """
 
@@ -85,7 +87,8 @@ enum YukiBrain {
            let json = try? JSONSerialization.jsonObject(with: Data(answer[a...b].utf8)) as? [String: Any],
            let reply = json["reply"] as? String {
             let list = json["actions"] as? [[String: Any]] ?? []
-            return (reply, list.map { YukiAction(type: $0["type"] as? String ?? "", fields: $0) })
+            let mood = YukiAction(type: "mood", fields: ["text": json["mood"] as? String ?? ""])
+            return (reply, [mood] + list.map { YukiAction(type: $0["type"] as? String ?? "", fields: $0) })
         }
         return (answer.trimmingCharacters(in: .whitespacesAndNewlines), [])
     }

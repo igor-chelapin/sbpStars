@@ -92,6 +92,7 @@ final class Store: ObservableObject {
     @Published var goals: [Goal] = [] { didSet { save(goals, "goals.json") } }
     @Published var savings: [Saving] = [] { didSet { save(savings, "savings.json") } }
     @Published var trainer: [String: Int] = [:] { didSet { save(trainer, "trainer.json") } }
+    @Published var activity: [String] = [] { didSet { save(activity, "activity.json") } }
     @Published var pay = Pay() { didSet { save(pay, "pay.json") } }
     @Published var shiftAlerts = true { didSet { UserDefaults.standard.set(shiftAlerts, forKey: "shiftAlerts"); replan() } }
 
@@ -105,6 +106,7 @@ final class Store: ObservableObject {
         savings = load("savings.json") ?? []
         trainer = load("trainer.json") ?? [:]
         pay = load("pay.json") ?? Pay()
+        activity = load("activity.json") ?? []
         shiftAlerts = UserDefaults.standard.object(forKey: "shiftAlerts") as? Bool ?? true
     }
 
@@ -112,16 +114,16 @@ final class Store: ObservableObject {
 
     struct Backup: Codable {
         var marks: [String: Mark]; var entries: [Entry]; var memory: [String]; var notes: [Note]
-        var reminders: [Reminder]; var goals: [Goal]; var savings: [Saving]; var trainer: [String: Int]; var pay: Pay
+        var reminders: [Reminder]; var goals: [Goal]; var savings: [Saving]; var trainer: [String: Int]; var pay: Pay; var activity: [String]?
     }
     func backup() throws -> Data {
         try JSONEncoder().encode(Backup(marks: marks, entries: entries, memory: memory, notes: notes,
-                                        reminders: reminders, goals: goals, savings: savings, trainer: trainer, pay: pay))
+                                        reminders: reminders, goals: goals, savings: savings, trainer: trainer, pay: pay, activity: activity))
     }
     func restore(_ data: Data) throws {
         let b = try JSONDecoder().decode(Backup.self, from: data)
         marks = b.marks; entries = b.entries; memory = b.memory; notes = b.notes
-        reminders = b.reminders; goals = b.goals; savings = b.savings; trainer = b.trainer; pay = b.pay
+        reminders = b.reminders; goals = b.goals; savings = b.savings; trainer = b.trainer; pay = b.pay; activity = b.activity ?? []
     }
 
     private func url(_ name: String) -> URL {

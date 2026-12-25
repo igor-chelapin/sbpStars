@@ -4,6 +4,7 @@ import SwiftUI
 struct PerevodApp: App {
     @StateObject private var store = Store()
     @StateObject private var quiz = Quiz()
+    @StateObject private var weather = Weather()
     @Environment(\.scenePhase) private var phase
     var body: some Scene {
         WindowGroup {
@@ -16,8 +17,9 @@ struct PerevodApp: App {
             }
             .environmentObject(store)
             .environmentObject(quiz)
-            .onAppear { Notifier.start(); store.replan() }
-            .onChange(of: phase) { if phase == .active { store.replan() } }
+            .environmentObject(weather)
+            .onAppear { Notifier.start(); store.replan(); weather.refresh() }
+            .onChange(of: phase) { if phase == .active { store.replan(); weather.refresh() } }
             .tint(.neonCyan)
             .preferredColorScheme(.dark)
         }

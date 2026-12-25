@@ -3,6 +3,10 @@ import SwiftUI
 struct YukiView: View {
     @EnvironmentObject var store: Store
     @StateObject private var voice = YukiVoice()
+    @EnvironmentObject var weather: Weather
+    @State private var mood = ""
+    @State private var forecast = false
+    @AppStorage("yuki.briefed") private var briefed = ""
     @AppStorage("yuki.model") private var model = "deepseek-v4-flash"
     @AppStorage("yuki.aloud") private var aloud = true
     @State private var chat: [ChatMessage] = []
@@ -17,14 +21,19 @@ struct YukiView: View {
             VStack(spacing: 8) {
                 HStack {
                     Text("Юки").font(.title2.bold())
+                    if store.streak > 0 { Text("🔥\(store.streak)").font(.headline) }
                     Spacer()
+                    Button { forecast = true } label: {
+                        Text(weather.now.map { "\(Weather.word($0.code).1) \(Weather.degrees($0.temp))" } ?? "⛅️")
+                    }.buttonStyle(.glass)
+                    Button { brief() } label: { Image(systemName: "sun.max.fill") }.buttonStyle(.glass)
                     Button { voice.stopSpeaking(); aloud.toggle() } label: {
                         Image(systemName: aloud ? "speaker.wave.2.fill" : "speaker.slash.fill")
                     }.buttonStyle(.glass)
                     Button { settings = true } label: { Image(systemName: "gearshape.fill") }.buttonStyle(.glass)
                 }
                 if !typing {
-                    Heroine(lines: [], height: 220, talking: voice.speaking)
+                    Heroine(lines: [], height: 260, talking: voice.speaking, mood: mood)
                 }
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -71,9 +80,46 @@ struct YukiView: View {
             }
             .padding(14)
         }
-        .onAppear { voice.onText = { send($0) } }
+        .onAppear { voice.onText = { send($0) }; morning() }
+        .onChange(of: weather.now?.temp) { morning() }
+        .sheet(isPresented: $forecast) { WeatherSheet() }
         .onDisappear { voice.cancel(); voice.stopSpeaking() }
         .sheet(isPresented: $settings) { YukiSettings() }
+    }
+
+    /// The first time Yuki is opened each day she tells the summary herself.
+    private func morning() {
+        if weather.now != nil && briefed != Schedule.key(Date()) { brief() }
+    }
+
+    private func brief() {
+        briefed = Schedule.key(Date())
+        weather.refresh()
+        let cal = Schedule.calendar
+        let now = Date()
+        let hour = cal.component(.hour, from: now)
+        var lines = [hour < 5 ? "Доброй ночи, Игорёк!" : hour < 12 ? "Доброе утро, Игорёк!" : hour < 18 ? "Добрый день, Игорёк!" : "Добрый вечер, Игорёк!"]
+        if weather.now != nil { lines.append("За окном \(weather.summary). \(weather.advice)") }
+        if let m = store.marks[Schedule.key(now)] { lines.append("Сегодня \(m.name).") }
+        else {
+            let s = Schedule.shift(now)
+            lines.append(s == .off ? "Сегодня выходной." : "Сегодня \(s.name), \(s.time), перекур №\(Schedule.queue(now) ?? 0).")
+        }
+        let today = store.reminders.filter { $0.daily || cal.isDateInToday($0.date) }
+        if !today.isEmpty { lines.append("Напоминания: " + today.map(\.text).joined(separator: "; ") + ".") }
+        let key = Schedule.key(now)
+        let waiting = store.goals.filter { !$0.done && $0.year == cal.component(.year, from: now) && !$0.days.contains(key) }
+        if !waiting.isEmpty { lines.append("Ещё не отмечены цели: " + waiting.prefix(3).map(\.title).joined(separator: ", ") + ".") }
+        if store.streak > 1 { lines.append("Серия \(store.streak) дн., не бросай!") }
+        let text = lines.joined(separator: "\n")
+        chat.append(ChatMessage(mine: false, text: text))
+        show("happy")
+        if aloud && !voice.listening { voice.say(text, english: []) }
+    }
+
+    private func show(_ face: String) {
+        mood = face
+        Task { try? await Task.sleep(for: .seconds(8)); mood = "" }
     }
 
     private func send(_ text: String) {
@@ -107,6 +153,11 @@ struct YukiView: View {
     private func apply(_ a: YukiAction, done: inout [String], english: inout [String]) {
         let text = a.string("text").trimmingCharacters(in: .whitespacesAndNewlines)
         switch a.type {
+        case "mood": show(text)
+        case "outfit":
+            guard let o = Outfit(rawValue: text) else { return }
+            UserDefaults.standard.set(o.rawValue, forKey: "yuki.outfit")
+            done.append("Переоделась: \(o.name)")
         case "add_entry":
             let amount = (a.fields["amount"] as? NSNumber)?.doubleValue ?? Double(a.string("amount")) ?? 0
             guard amount > 0 else { return }
@@ -157,6 +208,7 @@ struct YukiView: View {
             guard let i = store.goals.firstIndex(where: { !$0.done && match($0.title, text) }) else { return }
             if a.type == "done_goal" { store.goals[i].done = true }
             else if !store.goals[i].days.contains(Schedule.key(Date())) { store.goals[i].days.append(Schedule.key(Date())) }
+            store.touch()
             done.append("\(a.type == "done_goal" ? "Выполнена цель" : "Отметила на сегодня") «\(store.goals[i].title)»")
         case "add_saving":
             guard !text.isEmpty, amount(a) > 0 else { return }
@@ -165,6 +217,7 @@ struct YukiView: View {
         case "put_saving":
             guard amount(a) != 0, let i = store.savings.firstIndex(where: { match($0.name, text) }) else { return }
             store.savings[i].steps.append(.init(date: Date(), amount: amount(a)))
+            if amount(a) > 0 { store.touch() }
             done.append("\(store.savings[i].name): \(rub(store.savings[i].saved)) из \(rub(store.savings[i].target))")
         default: break
         }
@@ -197,6 +250,10 @@ struct YukiView: View {
         for e in month.sorted(by: { $0.date > $1.date }).prefix(15) {
             out += "\(Schedule.key(e.date)) \(e.income ? "+" : "-")\(rub(e.amount)) \(e.category) \(e.note)\n"
         }
+        if let w = weather.now {
+            out += "Погода сейчас: \(weather.summary). Прогноз: " + w.days.map { "\($0.id) \(Weather.word($0.code).0) от \(Weather.degrees($0.min)) до \(Weather.degrees($0.max)), осадки \($0.rain)%" }.joined(separator: "; ") + "\n"
+        }
+        out += "Уровень Игоря в приложении \(store.level), серия дней \(store.streak).\n"
         out += "Напоминания:\n" + store.reminders.filter { $0.daily || $0.date > now }.map { "- \(f.string(from: $0.date))\($0.daily ? " (каждый день)" : "") \($0.text)" }.joined(separator: "\n") + "\n"
         out += "Заметки:\n" + store.notes.prefix(10).map { "- " + $0.text.prefix(200) }.joined(separator: "\n") + "\n"
         out += "Цели:\n" + store.goals.map { "- \($0.year) \($0.title)\($0.done ? " (выполнена)" : ""), отмечено дней: \($0.days.count)" }.joined(separator: "\n") + "\n"
@@ -212,6 +269,7 @@ private struct YukiSettings: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
     @AppStorage("yuki.model") private var model = "deepseek-v4-flash"
+    @AppStorage("yuki.outfit") private var outfit = Outfit.auto.rawValue
     @State private var key = Keychain.read()
     @State private var status = ""
 
@@ -229,6 +287,9 @@ private struct YukiSettings: View {
                     }
                     .disabled(clean.isEmpty)
                     if !status.isEmpty { Text(status).font(.footnote) }
+                }
+                Section("Наряд") {
+                    Picker("Наряд", selection: $outfit) { ForEach(Outfit.allCases, id: \.self) { Text($0.name).tag($0.rawValue) } }
                 }
                 Section("Модель") {
                     TextField("deepseek-v4-flash", text: $model).textInputAutocapitalization(.never).autocorrectionDisabled()
