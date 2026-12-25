@@ -107,6 +107,8 @@ struct YukiView: View {
         }
         let today = store.reminders.filter { $0.daily || cal.isDateInToday($0.date) }
         if !today.isEmpty { lines.append("Напоминания: " + today.map(\.text).joined(separator: "; ") + ".") }
+        let soon = store.payments.filter { $0.daysLeft <= 3 }
+        if !soon.isEmpty { lines.append("Платежи: " + soon.map { "\($0.name) \(rub($0.amount))" }.joined(separator: ", ") + ".") }
         let key = Schedule.key(now)
         let waiting = store.goals.filter { !$0.done && $0.year == cal.component(.year, from: now) && !$0.days.contains(key) }
         if !waiting.isEmpty { lines.append("Ещё не отмечены цели: " + waiting.prefix(3).map(\.title).joined(separator: ", ") + ".") }
@@ -153,6 +155,26 @@ struct YukiView: View {
     private func apply(_ a: YukiAction, done: inout [String], english: inout [String]) {
         let text = a.string("text").trimmingCharacters(in: .whitespacesAndNewlines)
         switch a.type {
+        case "add_shopping":
+            guard !text.isEmpty else { return }
+            store.buy(text)
+            done.append("В список покупок: \(text)")
+        case "bought":
+            if let i = store.shopping.firstIndex(where: { !$0.done && match($0.text, text) }) { store.shopping[i].done = true; done.append("Куплено: \(store.shopping[i].text)") }
+        case "add_payment":
+            let day = (a.fields["day"] as? NSNumber)?.intValue ?? 0
+            guard !text.isEmpty, amount(a) > 0, (1...31).contains(day) else { return }
+            store.payments.append(Payment(name: text, amount: amount(a), day: day))
+            done.append("Платёж «\(text)»: \(rub(amount(a))), \(day) числа")
+        case "paid":
+            if let p = store.payments.first(where: { match($0.name, text) }) { store.pay(p.id); done.append("Отметила оплату «\(p.name)» и записала в расходы") }
+        case "add_debt":
+            guard !text.isEmpty, amount(a) > 0 else { return }
+            let mine = a.fields["mine"] as? Bool ?? false
+            store.debts.append(Debt(who: text, amount: amount(a), mine: mine))
+            done.append(mine ? "Записала: ты должен \(text) \(rub(amount(a)))" : "Записала: \(text) должен тебе \(rub(amount(a)))")
+        case "close_debt":
+            if let i = store.debts.firstIndex(where: { match($0.who, text) }) { let d = store.debts.remove(at: i); done.append("Долг с «\(d.who)» закрыт") }
         case "mood": show(text)
         case "outfit":
             guard let o = Outfit(rawValue: text) else { return }
@@ -254,6 +276,10 @@ struct YukiView: View {
             out += "Погода сейчас: \(weather.summary). Прогноз: " + w.days.map { "\($0.id) \(Weather.word($0.code).0) от \(Weather.degrees($0.min)) до \(Weather.degrees($0.max)), осадки \($0.rain)%" }.joined(separator: "; ") + "\n"
         }
         out += "Уровень Игоря в приложении \(store.level), серия дней \(store.streak).\n"
+        out += "Покупки: " + store.shopping.filter { !$0.done }.map(\.text).joined(separator: ", ") + "\n"
+        out += "Платежи: " + store.payments.map { "\($0.name) \(rub($0.amount)), через \($0.daysLeft) дн." }.joined(separator: "; ") + "\n"
+        out += "Долги: " + store.debts.map { "\($0.mine ? "Игорь должен" : "Игорю должен") \($0.who) \(rub($0.amount))" }.joined(separator: "; ") + "\n"
+        if let p = store.breaks.current(now, marks: store.marks) { out += "Перекуры ближайшей смены: " + p.breaks.map { f.string(from: $0) }.joined(separator: ", ") + "\n" }
         out += "Напоминания:\n" + store.reminders.filter { $0.daily || $0.date > now }.map { "- \(f.string(from: $0.date))\($0.daily ? " (каждый день)" : "") \($0.text)" }.joined(separator: "\n") + "\n"
         out += "Заметки:\n" + store.notes.prefix(10).map { "- " + $0.text.prefix(200) }.joined(separator: "\n") + "\n"
         out += "Цели:\n" + store.goals.map { "- \($0.year) \($0.title)\($0.done ? " (выполнена)" : ""), отмечено дней: \($0.days.count)" }.joined(separator: "\n") + "\n"

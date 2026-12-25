@@ -28,6 +28,9 @@ struct MoreView: View {
                 NeonBackground()
                 ScrollView {
                     VStack(spacing: 10) {
+                        link("Таймер смены", "timer") { TimerView() }
+                        link("Платежи и долги", "creditcard") { PaymentsView() }
+                        link("Покупки", "cart") { ShoppingView() }
                         link("Напоминания", "bell.badge") { RemindersView() }
                         link("Заметки", "note.text") { NotesView() }
                         link("Цели на год", "flag.checkered") { GoalsView() }

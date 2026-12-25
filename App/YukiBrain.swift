@@ -43,6 +43,12 @@ enum YukiBrain {
     {"type":"add_saving","text":"на что копим","amount":50000}  новая цель накопления
     {"type":"put_saving","text":"слово из названия","amount":1000}  отложить; отрицательная сумма, если взял
     {"type":"outfit","text":"auto|base|hoodie|sweater|newyear"}  когда просят переодеться
+    {"type":"add_shopping","text":"молоко, хлеб"}
+    {"type":"bought","text":"слово из покупки"}
+    {"type":"add_payment","text":"название","amount":5000,"day":15}  ежемесячный платёж, day это число месяца
+    {"type":"paid","text":"слово из платежа"}
+    {"type":"add_debt","text":"имя","amount":500,"mine":true}  mine true: должен Игорь, false: должны Игорю
+    {"type":"close_debt","text":"имя"}
     Перевод с английского на русский пиши прямо в reply.
     """
 

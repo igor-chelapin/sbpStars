@@ -13,7 +13,7 @@ enum Notifier {
         c.requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
-    static func plan(reminders: [Reminder], marks: [String: Mark], shiftAlerts: Bool) {
+    static func plan(reminders: [Reminder], marks: [String: Mark], shiftAlerts: Bool, breaks: Breaks, payments: [Payment]) {
         let c = UNUserNotificationCenter.current()
         c.removeAllPendingNotificationRequests()
         let cal = Schedule.calendar
@@ -26,12 +26,29 @@ enum Notifier {
             let parts = cal.dateComponents(daily ? [.hour, .minute] : [.year, .month, .day, .hour, .minute], from: when)
             c.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: daily)))
         }
-        for r in reminders.filter({ $0.daily || $0.date > now }).sorted(by: { $0.date < $1.date }).prefix(40) {
+        for r in reminders.filter({ $0.daily || $0.date > now }).sorted(by: { $0.date < $1.date }).prefix(26) {
             add(r.id.uuidString, "Юки напоминает", r.text, r.date, daily: r.daily)
+        }
+        for p in payments.sorted(by: { $0.due < $1.due }).prefix(6) {
+            for (back, title) in [(1, "Завтра платёж"), (0, "Сегодня платёж")] {
+                let d = cal.date(byAdding: .day, value: -back, to: p.due)!
+                guard let when = cal.date(bySettingHour: 11, minute: 0, second: 0, of: d), when > now else { continue }
+                add("pay-\(p.id.uuidString)-\(back)", title, "\(p.name): \(rub(p.amount))", when, daily: false)
+            }
+        }
+        var planned = 0
+        for i in -1..<6 {
+            guard let shift = breaks.plan(cal.date(byAdding: .day, value: i, to: now)!, marks: marks) else { continue }
+            for b in shift.breaks {
+                for (offset, title, body) in [(-300.0, "Скоро перекур", "Через 5 минут"), (Double(breaks.minutes * 60), "Перекур окончен", "Пора возвращаться")] {
+                    let when = b.addingTimeInterval(offset)
+                    if when > now && planned < 16 { add("break-\(Int(when.timeIntervalSince1970))", title, body, when, daily: false); planned += 1 }
+                }
+            }
         }
         guard shiftAlerts else { return }
         var count = 0
-        for i in 0..<45 where count < 20 {
+        for i in 0..<45 where count < 10 {
             let day = cal.date(byAdding: .day, value: i, to: now)!
             let next = cal.date(byAdding: .day, value: 1, to: day)!
             let shift = Schedule.shift(next)

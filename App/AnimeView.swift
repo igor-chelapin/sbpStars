@@ -24,13 +24,16 @@ final class AnimeFeed: ObservableObject {
         busy = true
         defer { busy = false }
         var parts = URLComponents(string: "https://zpr-web.online/talk/api/yts")!
-        parts.queryItems = [URLQueryItem(name: "q", value: "anime")] + (next.isEmpty ? [] : [URLQueryItem(name: "t", value: next)])
+        parts.queryItems = [URLQueryItem(name: "q", value: "аниме на русском")] + (next.isEmpty ? [] : [URLQueryItem(name: "t", value: next)])
         do {
             let (data, _) = try await URLSession.shared.data(from: parts.url!)
             let page = try JSONDecoder().decode(Page.self, from: data)
             if let e = page.error { problem = e; return }
             var seen = Set(items.map(\.id))
-            var fresh = (page.data ?? []).filter { seen.insert($0.id).inserted }
+            // keep videos whose title or channel is in Russian
+            var fresh = (page.data ?? []).filter { s in
+                (s.t + s.ar).range(of: "[а-яА-ЯёЁ]", options: .regularExpression) != nil && seen.insert(s.id).inserted
+            }
             if items.isEmpty { fresh.shuffle() }
             items += fresh
             next = page.next ?? ""
