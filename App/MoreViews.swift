@@ -29,6 +29,7 @@ struct MoreView: View {
                 ScrollView {
                     VStack(spacing: 10) {
                         link("Забота о Юки", "heart.circle") { PetView() }
+                        link("Игры с Юки", "gamecontroller") { GamesView() }
                         link("Колесо «что делать»", "circle.hexagongrid") { WheelView() }
                         link("Выходной", "sun.horizon") { WeekendView() }
                         link("Таймер смены", "timer") { TimerView() }

@@ -26,12 +26,14 @@ struct PetView: View {
     @AppStorage("yuki.outfit") private var outfit = Outfit.auto.rawValue
     @State private var mood = ""
     @State private var said = "Покормишь меня?"
+    @AppStorage("yuki.sounds") private var sounds = true
 
     var body: some View {
         let pet = store.pet.now()
         Page(title: "Забота о Юки") {
             Heroine(lines: [], height: 300, mood: mood.isEmpty ? (pet.food < 30 || pet.joy < 30 ? "sad" : "") : mood)
             Text(said).font(.headline).multilineTextAlignment(.center)
+            Toggle("Звуки Юки (долгое нажатие на неё: мурлыкает)", isOn: $sounds).font(.footnote).card(16)
             VStack(spacing: 8) {
                 bar("Сытость", pet.food, .neonCyan)
                 bar("Настроение", pet.joy, .neonPink)
@@ -43,6 +45,7 @@ struct PetView: View {
                 Button("🤗 Погладить") { stroke() }
             }
             .buttonStyle(.glassProminent)
+            NavigationLink { GamesView() } label: { Label("Ещё игры: для ума", systemImage: "brain").frame(maxWidth: .infinity) }.buttonStyle(.glass)
             VStack(spacing: 6) {
                 Text("Камень, ножницы, бумага").font(.subheadline)
                 HStack {
@@ -87,12 +90,14 @@ struct PetView: View {
         Task { try? await Task.sleep(for: .seconds(2.5)); if said == text { mood = "" } }
     }
     private func feed() {
-        if store.pet.now().food > 95 { show("wow", "Я больше не могу, лопну!"); return }
+        if store.pet.now().food > 95 { Sound.play("hmpf"); show("wow", "Я больше не могу, лопну!"); return }
         care(\.fed, love: 5, food: 30)
+        Sound.play("yum", "yay")
         show("happy", ["Вкуснятина!", "Спасибо, Игорёк!", "Ещё бы чаю…"].randomElement()!)
     }
     private func stroke() {
         care(\.petted, love: 3, joy: 20)
+        Sound.play("purr")
         show("wink", ["Хи-хи, приятно.", "Ты сегодня добрый.", "Не растрепи причёску!"].randomElement()!)
     }
     private func play(_ mine: String) {
@@ -100,6 +105,7 @@ struct PetView: View {
         let hers = Int.random(in: 0..<3)
         let result = (hers - all.firstIndex(of: mine)! + 3) % 3   // 1: you win, 0: draw
         care(\.played, love: 4, joy: 15)
+        if result == 0 { Sound.play("uguu") } else if result == 1 { Sound.play("hmpf", "baka") } else { Sound.play("yay", "hehe") }
         if result == 0 { show("wow", "У меня \(all[hers]). Ничья!") }
         else if result == 1 { show("sad", "У меня \(all[hers]). Ты победил…") }
         else { show("happy", "У меня \(all[hers]). Я выиграла!") }

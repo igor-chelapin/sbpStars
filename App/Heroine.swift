@@ -45,6 +45,7 @@ struct Heroine: View {
             .shadow(color: .neonViolet.opacity(0.8), radius: 14)
             .offset(y: hop ? -12 : 0)
             .onTapGesture { react() }
+            .onLongPressGesture(minimumDuration: 0.4) { purr() }
 
             if !lines.isEmpty {
                 Text(taps >= 7 ? "Ну всё, всё! Щекотно же!" : lines[index % lines.count])
@@ -71,6 +72,14 @@ struct Heroine: View {
         return blink ? "blink" : nil
     }
 
+    private func purr() {
+        Sound.play("purr")
+        UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        taps = 0
+        tapped = "happy"
+        Task { try? await Task.sleep(for: .seconds(2.6)); tapped = "" }
+    }
+
     private func react() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         taps += 1
@@ -79,6 +88,10 @@ struct Heroine: View {
             hop = true; index += 1
             tapped = taps >= 7 ? "wow" : ["happy", "wink", "happy", "wow"].randomElement()!
         }
+        if taps >= 7 { Sound.play("kya", "baka") }
+        else if tapped == "happy" { Sound.play("giggle", "nya", "nyan", "ohayo") }
+        else if tapped == "wink" { Sound.play("hehe", "mrr", "nya") }
+        else { Sound.play("oi", "uwaa") }
         Task {
             try? await Task.sleep(for: .milliseconds(180))
             withAnimation(.spring) { hop = false }
