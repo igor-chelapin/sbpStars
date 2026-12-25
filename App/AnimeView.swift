@@ -60,75 +60,114 @@ final class AnimeFeed: ObservableObject {
     }
 }
 
+/// One web player for the whole feed: it stays alive, so the next video starts without a new tap.
+@MainActor
+final class PlayerBox: ObservableObject {
+    let web: WKWebView
+    private var loaded = false
+    private var wanted = ("", true, false)
+
+    init() {
+        let config = WKWebViewConfiguration()
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        web = WKWebView(frame: CGRect(x: 0, y: 0, width: 360, height: 640), configuration: config)
+        web.isOpaque = false
+        web.backgroundColor = .clear
+        web.scrollView.isScrollEnabled = false
+        web.isUserInteractionEnabled = false
+    }
+
+    func set(id: String, playing: Bool, muted: Bool) {
+        wanted = (id, playing, muted)
+        if !loaded {
+            loaded = true
+            // YouTube refuses embeds without a referrer, hence the base URL.
+            web.loadHTMLString(PlayerBox.page, baseURL: URL(string: "https://zpr-web.online"))
+        }
+        send()
+        // The page may still be loading: repeat the last wish a little later.
+        Task {
+            for _ in 0..<6 {
+                try? await Task.sleep(for: .milliseconds(700))
+                if wanted.0 != id { return }
+                send()
+            }
+        }
+    }
+
+    private func send() {
+        web.evaluateJavaScript("typeof set === 'function' && set('\(wanted.0.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" })', \(wanted.1), \(!wanted.2))")
+    }
+
+    // Starts muted when iOS refuses sound, then turns the sound on once the video is running.
+    private static let page = """
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <body style="margin:0;background:transparent"><style>iframe{border:0;width:100vw;height:100vh}</style><div id="p"></div>
+    <script>
+    var player, ready = false, id = '', shown = '', play = true, sound = true, stuck = 0, silent = false, asked = 0;
+    function set(v, p, s) {
+      if (s !== sound) { silent = false; asked = 0; }
+      id = v; play = p; sound = s; tick();
+    }
+    function tick() {
+      if (!ready || !id) return;
+      if (shown !== id) { shown = id; stuck = 0; asked = 0; silent = false; player.mute(); player.loadVideoById(id); return; }
+      var state = player.getPlayerState();
+      if (!play) { if (state === 1 || state === 3) player.pauseVideo(); return; }
+      if (state === 1) {
+        stuck = 0;
+        if (!sound || silent) { if (!player.isMuted()) player.mute(); }
+        else if (player.isMuted() && asked < 2) { asked++; player.unMute(); }
+        return;
+      }
+      if (state === 3) return;
+      stuck++;
+      if (asked > 0) silent = true;
+      if (stuck > 1) player.mute();
+      player.playVideo();
+    }
+    function onYouTubeIframeAPIReady() {
+      player = new YT.Player('p', {
+        playerVars: { autoplay: 1, mute: 1, playsinline: 1, controls: 0, rel: 0, cc_load_policy: 0, iv_load_policy: 3, origin: 'https://zpr-web.online' },
+        events: {
+          onReady: function () { ready = true; tick(); setInterval(tick, 500); },
+          onStateChange: function (e) {
+            if (e.data === 1) { player.unloadModule('captions'); player.unloadModule('cc'); tick(); }
+            if (e.data === 0) { player.seekTo(0); player.playVideo(); }
+          }
+        }
+      });
+    }
+    </script>
+    <script src="https://www.youtube.com/iframe_api"></script>
+    """
+}
+
+/// Puts the shared web view into the page that is on screen.
 struct Player: UIViewRepresentable {
+    let box: PlayerBox
     let id: String
     let playing: Bool
     let muted: Bool
 
-    func makeUIView(context: Context) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.allowsInlineMediaPlayback = true
-        config.mediaTypesRequiringUserActionForPlayback = []
-        let web = WKWebView(frame: .zero, configuration: config)
-        web.isOpaque = false
-        web.backgroundColor = .black
-        web.scrollView.isScrollEnabled = false
-        web.isUserInteractionEnabled = false
-        // YouTube refuses embeds without a referrer, hence the base URL.
-        // It starts muted (always allowed to autoplay) and turns the sound on once it is playing.
-        web.loadHTMLString("""
-        <meta name="viewport" content="width=device-width,initial-scale=1">
-        <body style="margin:0;background:#000"><style>iframe{border:0;width:100vw;height:100vh}</style><div id="p"></div>
-        <script>
-        var player, ready = false, play = true, sound = \(!muted), blocked = false, asked = false;
-        function apply() {
-          if (!ready) return;
-          if (!play) { player.pauseVideo(); return; }
-          if (!sound || blocked) player.mute();
-          player.playVideo();
-        }
-        function set(p, s) {
-          if (s !== sound) { blocked = false; asked = false; }
-          play = p; sound = s; apply();
-          if (ready && s && !blocked && player.getPlayerState() === 1) player.unMute();
-        }
-        function onYouTubeIframeAPIReady() {
-          player = new YT.Player('p', { videoId: '\(id)',
-            playerVars: { autoplay: 1, mute: 1, playsinline: 1, controls: 0, rel: 0, cc_load_policy: 0, iv_load_policy: 3, origin: 'https://zpr-web.online' },
-            events: {
-              onReady: function () {
-                ready = true; apply();
-                var tries = 0, timer = setInterval(function () {
-                  if (++tries > 10 || player.getPlayerState() === 1 || !play) clearInterval(timer); else apply();
-                }, 500);
-              },
-              onStateChange: function (e) {
-                if (e.data === 1) { player.unloadModule('captions'); player.unloadModule('cc'); }
-                if (e.data === 0) { player.seekTo(0); player.playVideo(); }
-                if (e.data === 1 && sound && !blocked && !asked) {
-                  asked = true; player.unMute();
-                  setTimeout(function () { if (play && player.getPlayerState() !== 1) { blocked = true; apply(); } }, 600);
-                }
-              }
-            }
-          });
-        }
-        </script>
-        <script src="https://www.youtube.com/iframe_api"></script>
-        """, baseURL: URL(string: "https://zpr-web.online"))
-        return web
-    }
+    func makeUIView(context: Context) -> UIView { UIView() }
 
-    func updateUIView(_ web: WKWebView, context: Context) {
-        web.evaluateJavaScript("typeof set === 'function' && set(\(playing), \(!muted))")
+    func updateUIView(_ holder: UIView, context: Context) {
+        if box.web.superview !== holder {
+            box.web.removeFromSuperview()
+            box.web.frame = holder.bounds
+            box.web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            holder.addSubview(box.web)
+        }
+        box.set(id: id, playing: playing, muted: muted)
     }
-
-    static func dismantleUIView(_ web: WKWebView, coordinator: ()) { web.loadHTMLString("", baseURL: nil) }
 }
 
 struct AnimeView: View {
     @EnvironmentObject var store: Store
     @StateObject private var feed = AnimeFeed()
+    @StateObject private var box = PlayerBox()
     @State private var searching = false
     @State private var text = ""
     @State private var favorites = false
@@ -198,7 +237,7 @@ struct AnimeView: View {
             if let i = feed.items.firstIndex(where: { $0.id == current }), i > feed.items.count - 6 { Task { await feed.more() } }
         }
         .onAppear { visible = true; playing = true }
-        .onDisappear { visible = false }
+        .onDisappear { visible = false; box.set(id: current ?? "", playing: false, muted: muted) }
     }
 
     private func side(_ icon: String, _ action: @escaping () -> Void) -> some View {
@@ -218,7 +257,7 @@ struct AnimeView: View {
     private func page(_ s: Short) -> some View {
         ZStack(alignment: .bottomLeading) {
             if s.id == current && visible {
-                Player(id: s.id, playing: playing, muted: muted).id(s.id)
+                Player(box: box, id: s.id, playing: playing, muted: muted).id(s.id)
             } else {
                 AsyncImage(url: URL(string: s.art)) { $0.resizable().scaledToFit() } placeholder: { Color.black }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
