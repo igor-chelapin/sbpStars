@@ -10,7 +10,7 @@ struct Short: Decodable, Identifiable, Equatable {
 
 /// Anime shorts through the Z.P.R. server, the same feed the messenger uses.
 @MainActor
-final class Feed: ObservableObject {
+final class AnimeFeed: ObservableObject {
     @Published var items: [Short] = []
     @Published var problem = ""
     private var next = ""
@@ -76,7 +76,7 @@ struct Player: UIViewRepresentable {
 }
 
 struct AnimeView: View {
-    @StateObject private var feed = Feed()
+    @StateObject private var feed = AnimeFeed()
     @State private var current: String?
     @State private var playing = true
     @State private var muted = false
