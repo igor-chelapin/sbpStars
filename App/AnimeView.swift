@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-struct Short: Decodable, Identifiable, Equatable {
+struct Short: Codable, Identifiable, Equatable {
     let id: String
     let t: String
     let ar: String
@@ -16,25 +16,40 @@ final class AnimeFeed: ObservableObject {
     private var next = ""
     private var busy = false
     private var ended = false
+    private(set) var query = ""   // empty: the Russian anime feed
+    private var generation = 0
+
+    func search(_ text: String) async {
+        query = text.trimmingCharacters(in: .whitespaces)
+        generation += 1
+        items = []; next = ""; ended = false; busy = false; problem = ""
+        await more()
+    }
+    func show(_ list: [Short]) {
+        generation += 1
+        items = list; next = ""; ended = true; busy = false; problem = ""
+    }
 
     private struct Page: Decodable { let data: [Short]?; let next: String?; let error: String? }
 
     func more() async {
         if busy || ended { return }
         busy = true
-        defer { busy = false }
+        let mine = generation
+        defer { if mine == generation { busy = false } }
         var parts = URLComponents(string: "https://zpr-web.online/talk/api/yts")!
-        parts.queryItems = [URLQueryItem(name: "q", value: "аниме на русском")] + (next.isEmpty ? [] : [URLQueryItem(name: "t", value: next)])
+        parts.queryItems = [URLQueryItem(name: "q", value: query.isEmpty ? "аниме на русском" : query + " аниме")] + (next.isEmpty ? [] : [URLQueryItem(name: "t", value: next)])
         do {
             let (data, _) = try await URLSession.shared.data(from: parts.url!)
             let page = try JSONDecoder().decode(Page.self, from: data)
+            if mine != generation { return }
             if let e = page.error { problem = e; return }
             var seen = Set(items.map(\.id))
             // keep videos whose title or channel is in Russian
             var fresh = (page.data ?? []).filter { s in
-                (s.t + s.ar).range(of: "[а-яА-ЯёЁ]", options: .regularExpression) != nil && seen.insert(s.id).inserted
+                (!query.isEmpty || (s.t + s.ar).range(of: "[а-яА-ЯёЁ]", options: .regularExpression) != nil) && seen.insert(s.id).inserted
             }
-            if items.isEmpty { fresh.shuffle() }
+            if items.isEmpty && query.isEmpty { fresh.shuffle() }
             items += fresh
             next = page.next ?? ""
             ended = next.isEmpty
@@ -112,7 +127,11 @@ struct Player: UIViewRepresentable {
 }
 
 struct AnimeView: View {
+    @EnvironmentObject var store: Store
     @StateObject private var feed = AnimeFeed()
+    @State private var searching = false
+    @State private var text = ""
+    @State private var favorites = false
     @State private var current: String?
     @State private var playing = true
     @State private var muted = false
@@ -133,12 +152,16 @@ struct AnimeView: View {
             .scrollPosition(id: $current)
             .scrollIndicators(.hidden)
             .clipped()
-            if !feed.items.isEmpty {
-                Button { muted.toggle() } label: { Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill").frame(width: 30, height: 30) }
-                    .buttonStyle(.glass)
-                    .padding(14)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            VStack(spacing: 10) {
+                if let item = feed.items.first(where: { $0.id == current }) {
+                    side(store.liked.contains(item) ? "heart.fill" : "heart") { like(item) }
+                }
+                side("magnifyingglass") { searching = true }
+                side("star") { favorites = true }
+                side(muted ? "speaker.slash.fill" : "speaker.wave.2.fill") { muted.toggle() }
             }
+            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             if feed.items.isEmpty {
                 VStack(spacing: 10) {
                     if feed.problem.isEmpty { ProgressView() }
@@ -147,6 +170,26 @@ struct AnimeView: View {
                         Button("Ещё раз") { Task { await feed.more() } }.buttonStyle(.glass)
                     }
                 }
+            }
+        }
+        .alert("Найти аниме", isPresented: $searching) {
+            TextField("Название", text: $text)
+            Button("Искать") { Task { await feed.search(text); current = feed.items.first?.id } }
+            Button("Обычная лента") { text = ""; Task { await feed.search(""); current = feed.items.first?.id } }
+            Button("Отмена", role: .cancel) {}
+        }
+        .sheet(isPresented: $favorites) {
+            NavigationStack {
+                List {
+                    ForEach(store.liked) { item in
+                        Button { open(item) } label: {
+                            VStack(alignment: .leading) { Text(item.t).lineLimit(2); Text(item.ar).font(.caption).foregroundStyle(.secondary) }
+                        }
+                    }
+                    .onDelete { store.liked.remove(atOffsets: $0) }
+                    if store.liked.isEmpty { Text("Нажми сердечко на ролике, и он появится здесь.") }
+                }
+                .navigationTitle("Избранное")
             }
         }
         .task { if feed.items.isEmpty { await feed.more(); current = feed.items.first?.id } }
@@ -158,6 +201,20 @@ struct AnimeView: View {
         .onDisappear { visible = false }
     }
 
+    private func side(_ icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: icon).frame(width: 30, height: 30) }.buttonStyle(.glass)
+    }
+    private func like(_ item: Short) {
+        if let i = store.liked.firstIndex(of: item) { store.liked.remove(at: i) } else { store.liked.insert(item, at: 0) }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+    private func open(_ item: Short) {
+        favorites = false
+        let start = store.liked.firstIndex(of: item) ?? 0
+        feed.show(Array(store.liked[start...] + store.liked[..<start]))
+        current = item.id
+    }
+
     private func page(_ s: Short) -> some View {
         ZStack(alignment: .bottomLeading) {
             if s.id == current && visible {
@@ -166,7 +223,9 @@ struct AnimeView: View {
                 AsyncImage(url: URL(string: s.art)) { $0.resizable().scaledToFit() } placeholder: { Color.black }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            Color.clear.contentShape(Rectangle()).onTapGesture { playing.toggle() }
+            Color.clear.contentShape(Rectangle())
+                .onTapGesture(count: 2) { if !store.liked.contains(s) { like(s) } }
+                .onTapGesture { playing.toggle() }
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(s.t).font(.subheadline.bold()).lineLimit(2)

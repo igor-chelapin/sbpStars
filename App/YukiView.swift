@@ -315,7 +315,7 @@ private struct YukiSettings: View {
                     if !status.isEmpty { Text(status).font(.footnote) }
                 }
                 Section("Наряд") {
-                    Picker("Наряд", selection: $outfit) { ForEach(Outfit.allCases, id: \.self) { Text($0.name).tag($0.rawValue) } }
+                    Picker("Наряд", selection: $outfit) { ForEach(Outfit.allCases.filter { o in Pet.unlock.allSatisfy { $0.0 != o || store.pet.love >= $0.1 } }, id: \.self) { Text($0.name).tag($0.rawValue) } }
                 }
                 Section("Модель") {
                     TextField("deepseek-v4-flash", text: $model).textInputAutocapitalization(.never).autocorrectionDisabled()

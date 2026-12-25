@@ -28,6 +28,9 @@ struct MoreView: View {
                 NeonBackground()
                 ScrollView {
                     VStack(spacing: 10) {
+                        link("Забота о Юки", "heart.circle") { PetView() }
+                        link("Колесо «что делать»", "circle.hexagongrid") { WheelView() }
+                        link("Выходной", "sun.horizon") { WeekendView() }
                         link("Таймер смены", "timer") { TimerView() }
                         link("Платежи и долги", "creditcard") { PaymentsView() }
                         link("Покупки", "cart") { ShoppingView() }

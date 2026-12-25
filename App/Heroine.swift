@@ -1,9 +1,9 @@
 import SwiftUI
 
 enum Outfit: String, CaseIterable {
-    case auto, base, hoodie, sweater, newyear
+    case auto, base, hoodie, sweater, newyear, kimono, suit
     var name: String {
-        switch self { case .auto: "По погоде и дню"; case .base: "Техно-куртка"; case .hoodie: "Худи"; case .sweater: "Свитер"; case .newyear: "Новогодний" }
+        switch self { case .auto: "По погоде и дню"; case .base: "Техно-куртка"; case .hoodie: "Худи"; case .sweater: "Свитер"; case .newyear: "Новогодний"; case .kimono: "Кимоно"; case .suit: "Деловой костюм" }
     }
     /// "auto": New Year from 15 December to 14 January, a sweater in frost, a hoodie on days off.
     func image(cold: Bool) -> String {
