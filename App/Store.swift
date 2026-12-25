@@ -100,6 +100,7 @@ final class Store: ObservableObject {
     @Published var liked: [Short] = [] { didSet { save(liked, "liked.json") } }
     @Published var activity: [String] = [] { didSet { save(activity, "activity.json") } }
     @Published var pay = Pay() { didSet { save(pay, "pay.json") } }
+    @Published var received: [String: Received] = [:] { didSet { save(received, "received.json") } }
     @Published var shiftAlerts = true { didSet { UserDefaults.standard.set(shiftAlerts, forKey: "shiftAlerts"); replan() } }
 
     init() {
@@ -112,6 +113,7 @@ final class Store: ObservableObject {
         savings = load("savings.json") ?? []
         trainer = load("trainer.json") ?? [:]
         pay = load("pay.json") ?? Pay()
+        received = load("received.json") ?? [:]
         activity = load("activity.json") ?? []
         shopping = load("shopping.json") ?? []
         pet = load("pet.json") ?? Pet()
@@ -122,24 +124,27 @@ final class Store: ObservableObject {
         shiftAlerts = UserDefaults.standard.object(forKey: "shiftAlerts") as? Bool ?? true
     }
 
-    func replan() { Notifier.plan(reminders: reminders, marks: marks, shiftAlerts: shiftAlerts, breaks: breaks, payments: payments) }
+    func replan() {
+        Notifier.plan(reminders: reminders, marks: marks, shiftAlerts: shiftAlerts, breaks: breaks, payments: payments)
+        WakeAlarm.sync(marks: marks)
+    }
 
     struct Backup: Codable {
         var marks: [String: Mark]; var entries: [Entry]; var memory: [String]; var notes: [Note]
         var reminders: [Reminder]; var goals: [Goal]; var savings: [Saving]; var trainer: [String: Int]; var pay: Pay; var activity: [String]?
-        var shopping: [Item]?; var payments: [Payment]?; var debts: [Debt]?; var breaks: Breaks?; var pet: Pet?; var liked: [Short]?
+        var shopping: [Item]?; var payments: [Payment]?; var debts: [Debt]?; var breaks: Breaks?; var pet: Pet?; var liked: [Short]?; var received: [String: Received]?
     }
     func backup() throws -> Data {
         try JSONEncoder().encode(Backup(marks: marks, entries: entries, memory: memory, notes: notes,
                                         reminders: reminders, goals: goals, savings: savings, trainer: trainer, pay: pay, activity: activity,
-                                        shopping: shopping, payments: payments, debts: debts, breaks: breaks, pet: pet, liked: liked))
+                                        shopping: shopping, payments: payments, debts: debts, breaks: breaks, pet: pet, liked: liked, received: received))
     }
     func restore(_ data: Data) throws {
         let b = try JSONDecoder().decode(Backup.self, from: data)
         marks = b.marks; entries = b.entries; memory = b.memory; notes = b.notes
         reminders = b.reminders; goals = b.goals; savings = b.savings; trainer = b.trainer; pay = b.pay; activity = b.activity ?? []
         shopping = b.shopping ?? []; payments = b.payments ?? []; debts = b.debts ?? []; breaks = b.breaks ?? Breaks()
-        pet = b.pet ?? Pet(); liked = b.liked ?? []
+        pet = b.pet ?? Pet(); liked = b.liked ?? []; received = b.received ?? [:]
     }
 
     private func url(_ name: String) -> URL {

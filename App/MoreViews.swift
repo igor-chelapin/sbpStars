@@ -39,6 +39,7 @@ struct MoreView: View {
                         link("Заметки", "note.text") { NotesView() }
                         link("Цели на год", "flag.checkered") { GoalsView() }
                         link("Накопления", "banknote") { SavingsView() }
+                        link("Будильник", "alarm") { AlarmView() }
                         link("Зарплата", "rublesign.circle") { PayView() }
                         link("Награды", "trophy") { RewardsView() }
                         link("Тренажёр", "brain.head.profile") { TrainerView() }
@@ -269,6 +270,7 @@ struct PayView: View {
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
             .card()
+            SalaryHistory(month: month)
             VStack(spacing: 8) {
                 field("Ставка за час, ₽", $store.pay.rate)
                 field("Оплачиваемых часов в смене", $store.pay.hours)
