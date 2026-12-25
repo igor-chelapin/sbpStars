@@ -69,7 +69,7 @@ final class Quiz: ObservableObject {
 }
 
 struct AnswersView: View {
-    @StateObject private var quiz = Quiz()
+    @EnvironmentObject var quiz: Quiz
     @State private var query = ""
     @State private var picking = false
     @FocusState private var typing: Bool
@@ -79,7 +79,6 @@ struct AnswersView: View {
             NeonBackground()
             VStack(spacing: 10) {
                 HStack {
-                    Text("Ответы").font(.title2.bold())
                     Spacer()
                     Button { picking = true } label: { Label("Документ", systemImage: "doc.badge.plus") }.buttonStyle(.glass)
                 }

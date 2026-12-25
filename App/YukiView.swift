@@ -131,9 +131,47 @@ struct YukiView: View {
             let before = store.memory.count
             store.memory.removeAll { $0.localizedCaseInsensitiveContains(text) }
             if store.memory.count < before { done.append("Забыла") }
+        case "add_reminder":
+            guard !text.isEmpty, let d = date(a.string("date")) else { return }
+            let t = a.string("time").split(separator: ":").compactMap { Int($0) }
+            guard t.count == 2, let when = Schedule.calendar.date(bySettingHour: t[0], minute: t[1], second: 0, of: d) else { return }
+            let daily = a.fields["daily"] as? Bool ?? false
+            guard daily || when > Date() else { return }
+            store.reminders.append(Reminder(text: text, date: when, daily: daily))
+            let f = DateFormatter(); f.locale = Schedule.calendar.locale; f.dateFormat = daily ? "'каждый день в' HH:mm" : "d MMMM 'в' HH:mm"
+            done.append("Напоминание \(f.string(from: when)): \(text)")
+        case "delete_reminder":
+            if let i = store.reminders.firstIndex(where: { match($0.text, text) }) { done.append("Убрала напоминание «\(store.reminders.remove(at: i).text)»") }
+        case "add_note":
+            guard !text.isEmpty else { return }
+            store.notes.insert(Note(text: text), at: 0)
+            done.append("Записала в заметки")
+        case "delete_note":
+            if let i = store.notes.firstIndex(where: { match($0.text, text) }) { store.notes.remove(at: i); done.append("Заметку удалила") }
+        case "add_goal":
+            guard !text.isEmpty else { return }
+            let year = (a.fields["year"] as? NSNumber)?.intValue ?? Schedule.calendar.component(.year, from: Date())
+            store.goals.append(Goal(title: text, year: year))
+            done.append("Цель на \(year): \(text)")
+        case "check_goal", "done_goal":
+            guard let i = store.goals.firstIndex(where: { !$0.done && match($0.title, text) }) else { return }
+            if a.type == "done_goal" { store.goals[i].done = true }
+            else if !store.goals[i].days.contains(Schedule.key(Date())) { store.goals[i].days.append(Schedule.key(Date())) }
+            done.append("\(a.type == "done_goal" ? "Выполнена цель" : "Отметила на сегодня") «\(store.goals[i].title)»")
+        case "add_saving":
+            guard !text.isEmpty, amount(a) > 0 else { return }
+            store.savings.append(Saving(name: text, target: amount(a)))
+            done.append("Копим на «\(text)»: \(rub(amount(a)))")
+        case "put_saving":
+            guard amount(a) != 0, let i = store.savings.firstIndex(where: { match($0.name, text) }) else { return }
+            store.savings[i].steps.append(.init(date: Date(), amount: amount(a)))
+            done.append("\(store.savings[i].name): \(rub(store.savings[i].saved)) из \(rub(store.savings[i].target))")
         default: break
         }
     }
+
+    private func match(_ value: String, _ part: String) -> Bool { !part.isEmpty && value.localizedCaseInsensitiveContains(part) }
+    private func amount(_ a: YukiAction) -> Double { (a.fields["amount"] as? NSNumber)?.doubleValue ?? Double(a.string("amount")) ?? 0 }
 
     private func date(_ s: String) -> Date? {
         let p = s.split(separator: "-").compactMap { Int($0) }
@@ -159,6 +197,12 @@ struct YukiView: View {
         for e in month.sorted(by: { $0.date > $1.date }).prefix(15) {
             out += "\(Schedule.key(e.date)) \(e.income ? "+" : "-")\(rub(e.amount)) \(e.category) \(e.note)\n"
         }
+        out += "Напоминания:\n" + store.reminders.filter { $0.daily || $0.date > now }.map { "- \(f.string(from: $0.date))\($0.daily ? " (каждый день)" : "") \($0.text)" }.joined(separator: "\n") + "\n"
+        out += "Заметки:\n" + store.notes.prefix(10).map { "- " + $0.text.prefix(200) }.joined(separator: "\n") + "\n"
+        out += "Цели:\n" + store.goals.map { "- \($0.year) \($0.title)\($0.done ? " (выполнена)" : ""), отмечено дней: \($0.days.count)" }.joined(separator: "\n") + "\n"
+        out += "Накопления:\n" + store.savings.map { "- \($0.name): \(rub($0.saved)) из \(rub($0.target))" }.joined(separator: "\n") + "\n"
+        let salary = store.pay.month(now, marks: store.marks)
+        out += "Расчёт зарплаты за этот месяц по графику (ставка \(rub(store.pay.rate)) в час): на руки примерно \(rub(salary.net.rounded())), смен \(salary.shifts).\n"
         out += "Что Игорь просил помнить:\n" + (store.memory.isEmpty ? "пока пусто" : store.memory.map { "- " + $0 }.joined(separator: "\n"))
         return out
     }
