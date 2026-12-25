@@ -79,7 +79,7 @@ struct Player: UIViewRepresentable {
         }
         function onYouTubeIframeAPIReady() {
           player = new YT.Player('p', { videoId: '\(id)',
-            playerVars: { autoplay: 1, mute: 1, playsinline: 1, controls: 0, rel: 0, origin: 'https://zpr-web.online' },
+            playerVars: { autoplay: 1, mute: 1, playsinline: 1, controls: 0, rel: 0, cc_load_policy: 0, iv_load_policy: 3, origin: 'https://zpr-web.online' },
             events: {
               onReady: function () {
                 ready = true; apply();
@@ -88,6 +88,7 @@ struct Player: UIViewRepresentable {
                 }, 500);
               },
               onStateChange: function (e) {
+                if (e.data === 1) { player.unloadModule('captions'); player.unloadModule('cc'); }
                 if (e.data === 0) { player.seekTo(0); player.playVideo(); }
                 if (e.data === 1 && sound && !blocked && !asked) {
                   asked = true; player.unMute();
@@ -131,6 +132,13 @@ struct AnimeView: View {
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: $current)
             .scrollIndicators(.hidden)
+            .clipped()
+            if !feed.items.isEmpty {
+                Button { muted.toggle() } label: { Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill").frame(width: 30, height: 30) }
+                    .buttonStyle(.glass)
+                    .padding(14)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            }
             if feed.items.isEmpty {
                 VStack(spacing: 10) {
                     if feed.problem.isEmpty { ProgressView() }
@@ -166,9 +174,7 @@ struct AnimeView: View {
                 }
                 .shadow(color: .black, radius: 4)
                 .allowsHitTesting(false)
-                Spacer()
-                Button { muted.toggle() } label: { Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill").frame(width: 30, height: 30) }
-                    .buttonStyle(.glass)
+                Spacer(minLength: 70)
             }
             .padding(14)
         }
