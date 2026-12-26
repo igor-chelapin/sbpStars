@@ -4,6 +4,8 @@ struct ChatMessage: Identifiable, Codable {
     var id = UUID()
     let mine: Bool
     var text: String
+    /// Where the answer came from ("сервер" or "GenAPI"), only for Yuki's own messages.
+    var via: String? = nil
 }
 
 struct YukiAction {
