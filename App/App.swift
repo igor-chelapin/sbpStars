@@ -14,7 +14,6 @@ struct PerevodApp: App {
                 Tab("Смены", systemImage: "calendar", value: 1) { ShiftsView() }
                 Tab("Деньги", systemImage: "rublesign.circle", value: 2) { MoneyView() }
                 Tab("Дом", systemImage: "house", value: 5) { HomeView() }
-                Tab("Аниме", systemImage: "play.rectangle", value: 3) { AnimeView() }
                 Tab("Ещё", systemImage: "square.grid.2x2", value: 4) { MoreView() }
             }
             .environmentObject(bridge)

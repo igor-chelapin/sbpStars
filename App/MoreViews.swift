@@ -28,6 +28,7 @@ struct MoreView: View {
                 NeonBackground()
                 ScrollView {
                     VStack(spacing: 10) {
+                        link("Аниме", "play.rectangle") { AnimeView().navigationBarTitleDisplayMode(.inline) }
                         link("Забота о Юки", "heart.circle") { PetView() }
                         link("Игры с Юки", "gamecontroller") { GamesView() }
                         link("Колесо «что делать»", "circle.hexagongrid") { WheelView() }
@@ -386,11 +387,13 @@ struct BackupView: View {
         .fileExporter(isPresented: $saving, document: file, contentType: .json, defaultFilename: "neon-" + Schedule.key(Date())) { r in
             if case .success = r { status = "Копия сохранена" }
         }
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { r in
-            guard case .success(let url) = r else { return }
-            let access = url.startAccessingSecurityScopedResource()
-            defer { if access { url.stopAccessingSecurityScopedResource() } }
-            chosen = try? Data(contentsOf: url)
+        .sheet(isPresented: $picking) {
+            FilePicker { url in
+                let data = try? Data(contentsOf: url)
+                // the question appears after the picker has closed
+                Task { try? await Task.sleep(for: .seconds(0.7)); chosen = data }
+            }
+            .ignoresSafeArea()
         }
         .alert("Заменить все данные копией?", isPresented: Binding(get: { chosen != nil }, set: { if !$0 { chosen = nil } })) {
             Button("Заменить", role: .destructive) {

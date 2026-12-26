@@ -124,8 +124,6 @@ struct AnswersView: View {
             }
             .padding(14)
         }
-        .fileImporter(isPresented: $picking, allowedContentTypes: [UTType(filenameExtension: "docx") ?? .data]) { result in
-            if case .success(let url) = result { quiz.load(url) }
-        }
+        .sheet(isPresented: $picking) { FilePicker { quiz.load($0) }.ignoresSafeArea() }
     }
 }
