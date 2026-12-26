@@ -4,6 +4,7 @@ struct YukiView: View {
     @EnvironmentObject var store: Store
     @StateObject private var voice = YukiVoice()
     @EnvironmentObject var weather: Weather
+    @EnvironmentObject var bridge: ChatBridge
     @State private var mood = ""
     @State private var forecast = false
     @AppStorage("yuki.briefed") private var briefed = ""
@@ -39,15 +40,18 @@ struct YukiView: View {
                     ScrollView {
                         VStack(spacing: 8) {
                             if chat.isEmpty {
-                                Text(Keychain.read().isEmpty ? "Нажми на шестерёнку и впиши ключ GenAPI." : "Привет! Нажми на микрофон и говори.")
+                                Text(Keychain.read().isEmpty && !ServerClient.enabled ? "Нажми на шестерёнку и впиши ключ GenAPI." : "Привет! Нажми на микрофон и говори.")
                                     .font(.callout).card(18)
                             }
                             ForEach(chat) { m in
-                                Text(m.text)
-                                    .padding(10)
-                                    .glassEffect(m.mine ? .regular.tint(.neonViolet.opacity(0.5)) : .regular, in: RoundedRectangle(cornerRadius: 18))
-                                    .frame(maxWidth: .infinity, alignment: m.mine ? .trailing : .leading)
-                                    .id(m.id)
+                                VStack(alignment: m.mine ? .trailing : .leading, spacing: 2) {
+                                    Text(m.text)
+                                        .padding(10)
+                                        .glassEffect(m.mine ? .regular.tint(.neonViolet.opacity(0.5)) : .regular, in: RoundedRectangle(cornerRadius: 18))
+                                    if let via = m.via { Text(via).font(.caption2).foregroundStyle(.secondary).padding(.horizontal, 6) }
+                                }
+                                .frame(maxWidth: .infinity, alignment: m.mine ? .trailing : .leading)
+                                .id(m.id)
                             }
                             if thinking { ProgressView().frame(maxWidth: .infinity, alignment: .leading).id("wait") }
                         }
@@ -58,6 +62,12 @@ struct YukiView: View {
                 }
                 if voice.listening { Text(voice.partial.isEmpty ? "Слушаю…" : voice.partial).italic().font(.footnote) }
                 if !voice.problem.isEmpty { Text(voice.problem).font(.footnote).foregroundStyle(Color.neonPink) }
+                if let last = chat.last, !last.mine, last.via == "сервер", last.text.contains("?"), !thinking {
+                    HStack(spacing: 8) {
+                        Button("Да") { send("да") }.buttonStyle(.glassProminent).tint(.green)
+                        Button("Нет") { send("нет") }.buttonStyle(.glass)
+                    }
+                }
                 HStack(spacing: 8) {
                     TextField("Написать Юки…", text: $draft)
                         .focused($typing)
@@ -80,7 +90,8 @@ struct YukiView: View {
             }
             .padding(14)
         }
-        .onAppear { voice.onText = { send($0) }; morning() }
+        .onAppear { voice.onText = { send($0) }; morning(); takePending() }
+        .onChange(of: bridge.pending) { takePending() }
         .onChange(of: weather.now?.temp) { morning() }
         .sheet(isPresented: $forecast) { WeatherSheet() }
         .onDisappear { voice.cancel(); voice.stopSpeaking() }
@@ -124,25 +135,35 @@ struct YukiView: View {
         Task { try? await Task.sleep(for: .seconds(8)); mood = "" }
     }
 
+    /// A phrase handed over from the Home tab.
+    private func takePending() {
+        guard let p = bridge.pending else { return }
+        if thinking { return }
+        bridge.pending = nil
+        send(p)
+    }
+
     private func send(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, !thinking else { return }
         let key = Keychain.read()
-        if key.isEmpty { settings = true; return }
+        if key.isEmpty && !ServerClient.enabled { settings = true; return }
         draft = ""
         chat.append(ChatMessage(mine: true, text: t))
         thinking = true
         voice.problem = ""
         Task {
             do {
-                let (reply, actions) = try await YukiBrain.ask(key: key, model: model, context: context(), history: chat)
+                let answer = try await YukiBrain.respond(key: key, model: model, context: context(), history: chat)
+                let (reply, actions) = (answer.reply, answer.actions)
                 var done: [String] = []
                 var english: [String] = []
                 for a in actions { apply(a, done: &done, english: &english) }
                 var shown = reply
                 for e in english { shown += "\n\(e)" }
                 for d in done { shown += "\n✓ \(d)" }
-                chat.append(ChatMessage(mine: false, text: shown))
+                if let n = answer.note { shown += "\n\(n)" }
+                chat.append(ChatMessage(mine: false, text: shown, via: answer.via))
                 if aloud && !voice.listening { voice.say(reply, english: english) }
             } catch {
                 chat.append(ChatMessage(mine: false, text: "Не получилось: \(error.localizedDescription)"))
@@ -298,6 +319,10 @@ private struct YukiSettings: View {
     @AppStorage("yuki.outfit") private var outfit = Outfit.auto.rawValue
     @State private var key = Keychain.read()
     @State private var status = ""
+    @State private var serverURL = ServerKeychain.read(ServerKeychain.urlName)
+    @State private var serverToken = ServerKeychain.read(ServerKeychain.tokenName)
+    @State private var serverStatus = ""
+    @AppStorage(ServerClient.enabledKey) private var useServer = true
 
     var body: some View {
         NavigationStack {
@@ -314,6 +339,22 @@ private struct YukiSettings: View {
                     .disabled(clean.isEmpty)
                     if !status.isEmpty { Text(status).font(.footnote) }
                 }
+                Section("Сервер Юки (дома)") {
+                    TextField("http://192.168.x.x:8765", text: $serverURL)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                    SecureField("Токен", text: $serverToken).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Toggle("Отвечать через сервер, когда он доступен", isOn: $useServer)
+                    Button("Проверить связь") {
+                        saveServer()
+                        serverStatus = "Проверяю…"
+                        Task {
+                            do { try await ServerClient.ping(timeout: 3, force: true); serverStatus = "Юки дома, сервер отвечает" }
+                            catch { serverStatus = error.localizedDescription }
+                        }
+                    }
+                    .disabled(serverURL.trimmingCharacters(in: .whitespaces).isEmpty || serverToken.trimmingCharacters(in: .whitespaces).isEmpty)
+                    if !serverStatus.isEmpty { Text(serverStatus).font(.footnote) }
+                }
                 Section("Наряд") {
                     Picker("Наряд", selection: $outfit) { ForEach(Outfit.allCases.filter { o in Pet.unlock.allSatisfy { $0.0 != o || store.pet.love >= $0.1 } }, id: \.self) { Text($0.name).tag($0.rawValue) } }
                 }
@@ -329,10 +370,15 @@ private struct YukiSettings: View {
             .navigationTitle("Настройки Юки")
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Готово") { Keychain.save(clean); dismiss() }
+                    Button("Готово") { Keychain.save(clean); saveServer(); dismiss() }
                 }
             }
         }
+    }
+
+    private func saveServer() {
+        ServerKeychain.save(ServerKeychain.urlName, serverURL.trimmingCharacters(in: .whitespacesAndNewlines))
+        ServerKeychain.save(ServerKeychain.tokenName, serverToken.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     private var clean: String { key.trimmingCharacters(in: .whitespacesAndNewlines) }
