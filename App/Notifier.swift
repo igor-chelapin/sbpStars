@@ -26,7 +26,7 @@ enum Notifier {
             let parts = cal.dateComponents(daily ? [.hour, .minute] : [.year, .month, .day, .hour, .minute], from: when)
             c.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: daily)))
         }
-        for r in reminders.filter({ $0.daily || $0.date > now }).sorted(by: { $0.date < $1.date }).prefix(20) {
+        for r in reminders.filter({ $0.daily || $0.date > now }).sorted(by: { $0.date < $1.date }).prefix(18) {
             add(r.id.uuidString, "Юки напоминает", r.text, r.date, daily: r.daily)
         }
         for p in payments.sorted(by: { $0.due < $1.due }).prefix(6) {
@@ -40,9 +40,9 @@ enum Notifier {
         for i in -1..<6 {
             guard let shift = breaks.plan(cal.date(byAdding: .day, value: i, to: now)!, marks: marks) else { continue }
             for b in shift.breaks {
-                for (offset, title, body) in [(-300.0, "Скоро перекур", "Через 5 минут"), (Double(breaks.minutes * 60), "Перекур окончен", "Пора возвращаться")] {
+                for (offset, title, body) in [(-300.0, "Скоро перекур", "Через 5 минут"), (Double((breaks.minutes - breaks.warnMinutes) * 60), "Перекур заканчивается", "Осталось \(breaks.warnMinutes) мин, пора на смену"), (Double(breaks.minutes * 60), "Перекур окончен", "Ты должен быть на смене")] {
                     let when = b.addingTimeInterval(offset)
-                    if when > now && planned < 28 { add("break-\(Int(when.timeIntervalSince1970))", title, body, when, daily: false); planned += 1 }
+                    if when > now && planned < 30 { add("break-\(Int(when.timeIntervalSince1970))", title, body, when, daily: false); planned += 1 }
                 }
             }
         }

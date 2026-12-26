@@ -31,6 +31,8 @@ struct Breaks: Codable {
     var minutes = 40
     var work: Int?      // minutes of work between breaks, nil = 80
     var loop: Bool?     // repeat until the shift ends, nil = yes
+    var warn: Int?      // minutes before the break ends, nil = 10
+    var warnMinutes: Int { min(warn ?? 10, max(minutes - 1, 1)) }
     var workMinutes: Int { work ?? 80 }
     var repeats: Bool { loop ?? true }
     static func key(_ shift: Shift, _ queue: Int) -> String { "\(shift.name)-\(queue)" }
@@ -121,10 +123,11 @@ struct TimerView: View {
                 }
                 Stepper("Перекур: \(store.breaks.minutes) мин", value: $store.breaks.minutes, in: 5...60, step: 5)
                 Stepper("Работа между перекурами: \(store.breaks.workMinutes) мин", value: Binding(get: { store.breaks.workMinutes }, set: { store.breaks.work = $0 }), in: 20...240, step: 10)
+                Stepper("Звать на смену за \(store.breaks.warnMinutes) мин до конца", value: Binding(get: { store.breaks.warnMinutes }, set: { store.breaks.warn = $0 }), in: 1...20)
                 if let p = store.breaks.current(.now, marks: store.marks), !p.breaks.isEmpty {
                     Text("Перекуры этой смены: " + p.breaks.map { $0.formatted(date: .omitted, time: .shortened) }.joined(separator: ", ")).font(.subheadline)
                 }
-                Text("Пустое поле: первый перекур через 20 минут после начала, у 2 и 3 очереди позже на длину перекура. Два времени и больше через запятую берутся как есть. Напомню за 5 минут до перекура и когда он закончится.").font(.caption).foregroundStyle(.secondary)
+                Text("Пустое поле: первый перекур через 20 минут после начала, у 2 и 3 очереди позже на длину перекура. Два времени и больше через запятую берутся как есть. Напомню за 5 минут до перекура, перед его концом и когда он закончится.").font(.caption).foregroundStyle(.secondary)
             }
             .card()
         }
