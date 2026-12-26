@@ -28,7 +28,11 @@ struct Debt: Codable, Identifiable { var id = UUID(); var who: String; var amoun
 /// Break times are typed in by the user: they differ by queue (1...3) and by shift.
 struct Breaks: Codable {
     var times: [String: String] = [:]   // "утро-1" -> "9:30, 12:00"
-    var minutes = 10
+    var minutes = 40
+    var work: Int?      // minutes of work between breaks, nil = 80
+    var loop: Bool?     // repeat until the shift ends, nil = yes
+    var workMinutes: Int { work ?? 80 }
+    var repeats: Bool { loop ?? true }
     static func key(_ shift: Shift, _ queue: Int) -> String { "\(shift.name)-\(queue)" }
 
     /// Start and end of the shift that begins on this day, and its breaks.
@@ -43,9 +47,20 @@ struct Breaks: Codable {
         let list: [Date] = (times[Breaks.key(shift, queue)] ?? "").split { ",; ".contains($0) }.compactMap { part in
             let p = part.split { $0 == ":" || $0 == "." }.compactMap { Int($0) }
             guard let h = p.first, h < 24, p.count < 2 || p[1] < 60 else { return nil }
-            return at(shift == .night && h < 7 ? h + 24 : h, p.count > 1 ? p[1] : 0)
+            // on the evening shift "5" means 17:00 and "0:20" is after midnight
+            let hour = shift != .night ? h : h < 2 ? h + 24 : h < 12 ? h + 12 : h
+            return at(hour, p.count > 1 ? p[1] : 0)
         }
-        return (start, end, list.sorted())
+        guard repeats else { return (start, end, list.sorted()) }
+        // one time (or none) is the first break, the rest follow every "break + work" minutes
+        if list.count > 1 { return (start, end, list.sorted()) }
+        var next = list.first ?? start.addingTimeInterval(Double(20 + (queue - 1) * minutes) * 60)
+        var all: [Date] = []
+        while next < end && next >= start {
+            all.append(next)
+            next = next.addingTimeInterval(Double(minutes + workMinutes) * 60)
+        }
+        return (start, end, all)
     }
 
     /// The shift that is on now (including a night shift that started yesterday), or the next one.
@@ -81,7 +96,7 @@ struct TimerView: View {
                             if b <= ctx.date { big("Перекур! Осталось", left(ctx.date, b.addingTimeInterval(length))) }
                             else { big("До перекура", left(ctx.date, b)) }
                         } else if p.breaks.isEmpty {
-                            Text("Впиши ниже время перекуров своей очереди.").font(.footnote)
+                            Text("Впиши ниже первый перекур своей очереди.").font(.footnote)
                         }
                     } else {
                         Text("Ближайших смен нет.")
@@ -91,12 +106,13 @@ struct TimerView: View {
                 .card()
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text("Время перекуров, через запятую").font(.headline)
+                Text("Первый перекур очереди").font(.headline)
+                Toggle("Повторять до конца смены", isOn: Binding(get: { store.breaks.repeats }, set: { store.breaks.loop = $0 }))
                 ForEach([Shift.morning, Shift.night], id: \.name) { shift in
                     ForEach(1...3, id: \.self) { q in
                         HStack {
                             Text("\(shift.name.capitalized), очередь \(q)").font(.caption).frame(width: 120, alignment: .leading)
-                            TextField(shift == .morning ? "9:00, 11:30" : "18:00, 21:30", text: Binding(
+                            TextField(Self.first(shift, q, store.breaks.minutes), text: Binding(
                                 get: { store.breaks.times[Breaks.key(shift, q)] ?? "" },
                                 set: { store.breaks.times[Breaks.key(shift, q)] = $0 }))
                                 .keyboardType(.numbersAndPunctuation)
@@ -104,10 +120,18 @@ struct TimerView: View {
                     }
                 }
                 Stepper("Перекур: \(store.breaks.minutes) мин", value: $store.breaks.minutes, in: 5...60, step: 5)
-                Text("Напомню за 5 минут до перекура и когда он закончится.").font(.caption).foregroundStyle(.secondary)
+                Stepper("Работа между перекурами: \(store.breaks.workMinutes) мин", value: Binding(get: { store.breaks.workMinutes }, set: { store.breaks.work = $0 }), in: 20...240, step: 10)
+                if let p = store.breaks.current(.now, marks: store.marks), !p.breaks.isEmpty {
+                    Text("Перекуры этой смены: " + p.breaks.map { $0.formatted(date: .omitted, time: .shortened) }.joined(separator: ", ")).font(.subheadline)
+                }
+                Text("Пустое поле: первый перекур через 20 минут после начала, у 2 и 3 очереди позже на длину перекура. Два времени и больше через запятую берутся как есть. Напомню за 5 минут до перекура и когда он закончится.").font(.caption).foregroundStyle(.secondary)
             }
             .card()
         }
+    }
+    private static func first(_ shift: Shift, _ queue: Int, _ length: Int) -> String {
+        let m = (shift == .morning ? 7 : 16) * 60 + 20 + (queue - 1) * length
+        return String(format: "%d:%02d", m / 60, m % 60)
     }
     private func big(_ title: String, _ value: String) -> some View {
         VStack {

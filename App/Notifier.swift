@@ -26,7 +26,7 @@ enum Notifier {
             let parts = cal.dateComponents(daily ? [.hour, .minute] : [.year, .month, .day, .hour, .minute], from: when)
             c.add(UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: daily)))
         }
-        for r in reminders.filter({ $0.daily || $0.date > now }).sorted(by: { $0.date < $1.date }).prefix(26) {
+        for r in reminders.filter({ $0.daily || $0.date > now }).sorted(by: { $0.date < $1.date }).prefix(20) {
             add(r.id.uuidString, "Юки напоминает", r.text, r.date, daily: r.daily)
         }
         for p in payments.sorted(by: { $0.due < $1.due }).prefix(6) {
@@ -42,13 +42,13 @@ enum Notifier {
             for b in shift.breaks {
                 for (offset, title, body) in [(-300.0, "Скоро перекур", "Через 5 минут"), (Double(breaks.minutes * 60), "Перекур окончен", "Пора возвращаться")] {
                     let when = b.addingTimeInterval(offset)
-                    if when > now && planned < 16 { add("break-\(Int(when.timeIntervalSince1970))", title, body, when, daily: false); planned += 1 }
+                    if when > now && planned < 28 { add("break-\(Int(when.timeIntervalSince1970))", title, body, when, daily: false); planned += 1 }
                 }
             }
         }
         guard shiftAlerts else { return }
         var count = 0
-        for i in 0..<45 where count < 10 {
+        for i in 0..<45 where count < 4 {
             let day = cal.date(byAdding: .day, value: i, to: now)!
             let next = cal.date(byAdding: .day, value: 1, to: day)!
             let shift = Schedule.shift(next)
