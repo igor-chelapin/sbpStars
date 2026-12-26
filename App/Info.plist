@@ -7,8 +7,8 @@
 <key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
 <key>CFBundleDisplayName</key><string>Неон</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>6.5</string>
-<key>CFBundleVersion</key><string>16</string>
+<key>CFBundleShortVersionString</key><string>6.6</string>
+<key>CFBundleVersion</key><string>17</string>
 <key>LSRequiresIPhoneOS</key><true/>
 <key>UILaunchScreen</key><dict/>
 <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
@@ -17,4 +17,6 @@
 <key>NSMicrophoneUsageDescription</key><string>Чтобы слышать английскую речь и переводить её.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>Чтобы распознавать английскую и русскую речь.</string>
 <key>NSAlarmKitUsageDescription</key><string>Чтобы будить тебя перед сменой по графику.</string>
+<key>NSLocalNetworkUsageDescription</key><string>Чтобы связаться с Юки дома.</string>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>
