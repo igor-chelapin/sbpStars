@@ -16,6 +16,7 @@ enum Notifier {
     static func plan(reminders: [Reminder], marks: [String: Mark], shiftAlerts: Bool, breaks: Breaks, payments: [Payment]) {
         let c = UNUserNotificationCenter.current()
         c.removeAllPendingNotificationRequests()
+        if UserDefaults.standard.bool(forKey: "notify.off") { return }
         let cal = Schedule.calendar
         let now = Date()
         func add(_ id: String, _ title: String, _ body: String, _ when: Date, daily: Bool) {
@@ -40,7 +41,7 @@ enum Notifier {
         for i in -1..<6 {
             guard let shift = breaks.plan(cal.date(byAdding: .day, value: i, to: now)!, marks: marks) else { continue }
             for b in shift.breaks {
-                for (offset, title, body) in [(-300.0, "Скоро перекур", "Через 5 минут"), (Double((breaks.minutes - breaks.warnMinutes) * 60), "Перекур заканчивается", "Осталось \(breaks.warnMinutes) мин, пора на смену"), (Double(breaks.minutes * 60), "Перекур окончен", "Ты должен быть на смене")] {
+                for (offset, title, body) in [(Double((breaks.minutes - breaks.warnMinutes) * 60), "Перекур заканчивается", "Осталось \(breaks.warnMinutes) мин, пора на смену"), (Double(breaks.minutes * 60), "Перекур окончен", "Ты должен быть на смене")] {
                     let when = b.addingTimeInterval(offset)
                     if when > now && planned < 30 { add("break-\(Int(when.timeIntervalSince1970))", title, body, when, daily: false); planned += 1 }
                 }

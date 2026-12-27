@@ -25,11 +25,23 @@ enum Schedule {
     }
     /// Smoke-break queue 1...3 over working shifts, 27.10.2026 = 1.
     static func queue(_ date: Date) -> Int? {
+        let today = key(date)
+        if skipped.contains(today) { return nil }
         let diff = days(date)
         let k = ((diff % 6) + 6) % 6
         if k >= 4 { return nil }
-        let idx = Int((Double(diff) / 6).rounded(.down)) * 4 + k
-        return (((idx - 5) % 3) + 3) % 3 + 1
+        // unplanned days off do not move the queue
+        let idx = Int((Double(diff) / 6).rounded(.down)) * 4 + k - skipped.filter { $0 < today }.count        return (((idx - 5) % 3) + 3) % 3 + 1
+    }
+    /// Keys of working days turned into unplanned days off.
+    nonisolated(unsafe) private(set) static var skipped: Set<String> = []
+    static func skip(_ marks: [String: Mark]) {
+        skipped = Set(marks.compactMap { key, mark in
+            let p = key.split(separator: "-").compactMap { Int($0) }
+            guard mark == .extra, p.count == 3, let d = calendar.date(from: DateComponents(year: p[0], month: p[1], day: p[2], hour: 12)),
+                  shift(d) != .off else { return nil }
+            return key
+        })
     }
     static let holidays: [String: String] = [
         "1-1": "Новогодние каникулы", "1-2": "Новогодние каникулы", "1-3": "Новогодние каникулы", "1-4": "Новогодние каникулы",

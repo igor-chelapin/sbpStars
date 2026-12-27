@@ -127,7 +127,7 @@ struct TimerView: View {
                 if let p = store.breaks.current(.now, marks: store.marks), !p.breaks.isEmpty {
                     Text("Перекуры этой смены: " + p.breaks.map { $0.formatted(date: .omitted, time: .shortened) }.joined(separator: ", ")).font(.subheadline)
                 }
-                Text("Пустое поле: первый перекур через 20 минут после начала, у 2 и 3 очереди позже на длину перекура. Два времени и больше через запятую берутся как есть. Напомню за 5 минут до перекура, перед его концом и когда он закончится.").font(.caption).foregroundStyle(.secondary)
+                Text("Пустое поле: первый перекур через 20 минут после начала, у 2 и 3 очереди позже на длину перекура. Два времени и больше через запятую берутся как есть. Напомню перед концом перекура и когда он закончится.").font(.caption).foregroundStyle(.secondary)
             }
             .card()
         }

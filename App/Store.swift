@@ -1,8 +1,8 @@
 import Foundation
 
-enum Mark: String, Codable { case vacation, sick
-    var name: String { self == .vacation ? "отпуск" : "больничный" }
-    var letter: String { self == .vacation ? "отп" : "бол" }
+enum Mark: String, Codable { case vacation, sick, extra
+    var name: String { switch self { case .vacation: "отпуск"; case .sick: "больничный"; case .extra: "внеплановый выходной" } }
+    var letter: String { switch self { case .vacation: "отп"; case .sick: "бол"; case .extra: "вых" } }
 }
 
 struct Entry: Codable, Identifiable {
@@ -68,7 +68,7 @@ struct Pay: Codable {
             let d = cal.date(byAdding: .day, value: i, to: first)!
             let shift = Schedule.shift(d)
             if shift == .off { continue }
-            if marks[Schedule.key(d)] != nil { m.away += 1; continue }
+            if let mark = marks[Schedule.key(d)] { if mark != .extra { m.away += 1 }; continue }
             m.shifts += 1
             m.hours += hours
             m.base += hours * rate
@@ -83,7 +83,7 @@ struct Pay: Codable {
 
 @MainActor
 final class Store: ObservableObject {
-    @Published var marks: [String: Mark] = [:] { didSet { save(marks, "marks.json"); replan() } }
+    @Published var marks: [String: Mark] = [:] { didSet { Schedule.skip(marks); save(marks, "marks.json"); replan() } }
     @Published var entries: [Entry] = [] { didSet { save(entries, "money.json") } }
 
     @Published var memory: [String] = [] { didSet { save(memory, "yuki.json") } }
@@ -105,6 +105,7 @@ final class Store: ObservableObject {
 
     init() {
         marks = load("marks.json") ?? [:]
+        Schedule.skip(marks)
         entries = load("money.json") ?? []
         memory = load("yuki.json") ?? []
         notes = load("notes.json") ?? []

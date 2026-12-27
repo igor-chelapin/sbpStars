@@ -103,7 +103,7 @@ struct ShiftsView: View {
         let mark = store.marks[Schedule.key(d)]
         let isSelected = cal.isDate(d, inSameDayAs: selected)
         let isToday = cal.isDateInToday(d)
-        let c = mark == nil ? color(s) : Color.green
+        let c = mark == nil ? color(s) : mark == .extra ? Color.neonPink : Color.green
         return VStack(spacing: 0) {
             Text("\(cal.component(.day, from: d))").font(.body.bold())
             Text(mark?.letter ?? s.letter).font(.caption2)
@@ -132,6 +132,7 @@ struct ShiftsView: View {
                 Button("Снять") { setMark(nil) }.buttonStyle(.glass)
             }
             .font(.footnote)
+            Button("Внеплановый выходной") { setMark(.extra) }.buttonStyle(.glass).font(.footnote)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
@@ -140,7 +141,7 @@ struct ShiftsView: View {
     private var summary: some View {
         var m = 0, n = 0, o = 0, v = 0, b = 0
         for d in monthDays {
-            if let mark = store.marks[Schedule.key(d)] { if mark == .vacation { v += 1 } else { b += 1 }; continue }
+            if let mark = store.marks[Schedule.key(d)] { if mark == .vacation { v += 1 } else if mark == .sick { b += 1 } else { o += 1 }; continue }
             switch Schedule.shift(d) { case .morning: m += 1; case .night: n += 1; case .off: o += 1 }
         }
         return VStack(alignment: .leading, spacing: 4) {

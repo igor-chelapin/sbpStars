@@ -42,7 +42,7 @@ enum WakeAlarm {
             await previous?.value
             let manager = AlarmManager.shared
             guard manager.authorizationState == .authorized else { d.set("", forKey: "alarm.error"); return }
-            let wanted = on ? upcoming(marks: marks) : []
+            let wanted = on && !d.bool(forKey: "notify.off") ? upcoming(marks: marks) : []
             let ids = Set(wanted.map { id($0.date) })
             let existing = (try? manager.alarms) ?? []
             for a in existing where !ids.contains(a.id) && a.state != .alerting { try? manager.cancel(id: a.id) }
@@ -84,6 +84,7 @@ struct AlarmView: View {
                 if eveningOn { DatePicker("Смена с 16:00", selection: time($evening), displayedComponents: .hourAndMinute) }
             }
             .card()
+            if UserDefaults.standard.bool(forKey: "notify.off") { Text("Сейчас всё выключено в «Настройках», будильник не зазвонит.").font(.footnote).foregroundStyle(Color.neonPink) }
             if denied { Text("Разреши будильники: Настройки → Неон → Будильники.").font(.footnote).foregroundStyle(Color.neonPink) }
             if !error.isEmpty { Text("Не получилось поставить: \(error)").font(.footnote).foregroundStyle(Color.neonPink) }
             if on {

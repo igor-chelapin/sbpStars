@@ -42,11 +42,14 @@ struct MoreView: View {
                         link("Накопления", "banknote") { SavingsView() }
                         link("Будильник", "alarm") { AlarmView() }
                         link("Зарплата", "rublesign.circle") { PayView() }
+                        link("Отпускные и больничный", "beach.umbrella") { LeaveView() }
+                        link("Доход от VPN", "network") { VPNIncomeView() }
                         link("Награды", "trophy") { RewardsView() }
                         link("Тренажёр", "brain.head.profile") { TrainerView() }
                         link("Ответы", "text.magnifyingglass") { AnswersView() }
                         link("Перевод", "waveform.badge.mic") { ContentView() }
                         link("Копия данных", "externaldrive") { BackupView() }
+                        link("Настройки", "gearshape") { SettingsView() }
                     }
                     .padding(14)
                 }
