@@ -31,7 +31,8 @@ enum Schedule {
         let k = ((diff % 6) + 6) % 6
         if k >= 4 { return nil }
         // unplanned days off do not move the queue
-        let idx = Int((Double(diff) / 6).rounded(.down)) * 4 + k - skipped.filter { $0 < today }.count        return (((idx - 5) % 3) + 3) % 3 + 1
+        let idx = Int((Double(diff) / 6).rounded(.down)) * 4 + k - skipped.filter { $0 < today }.count
+        return (((idx - 5) % 3) + 3) % 3 + 1
     }
     /// Keys of working days turned into unplanned days off.
     nonisolated(unsafe) private(set) static var skipped: Set<String> = []
