@@ -17,9 +17,12 @@ struct NeonBackground: View {
                     (.neonViolet, 0.2, 0.15, 0.21), (.neonPink, 0.85, 0.45, 0.16),
                     (.neonCyan, 0.15, 0.75, 0.13), (.neonViolet, 0.8, 0.9, 0.19)]
                 for (i, b) in blobs.enumerated() {
-                    let x = size.width * b.1 + CGFloat(sin(t * b.3 + Double(i))) * 70
-                    let y = size.height * b.2 + CGFloat(cos(t * b.3 * 1.3 + Double(i) * 2)) * 90
-                    let r = size.width * 0.55
+                    let phase: Double = t * b.3
+                    let dx: Double = sin(phase + Double(i)) * 70.0
+                    let dy: Double = cos(phase * 1.3 + Double(i) * 2.0) * 90.0
+                    let x: CGFloat = size.width * CGFloat(b.1) + CGFloat(dx)
+                    let y: CGFloat = size.height * CGFloat(b.2) + CGFloat(dy)
+                    let r: CGFloat = size.width * 0.55
                     g.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
                            with: .radialGradient(Gradient(colors: [b.0.opacity(0.42), .clear]), center: CGPoint(x: x, y: y), startRadius: 0, endRadius: r))
                 }
