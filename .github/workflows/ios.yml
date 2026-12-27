@@ -5,6 +5,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+env:
+  LIBXRAY_REF: ea821be0a2fb10723a4227808f4f5301c3601ae6
 jobs:
   build:
     runs-on: macos-15
@@ -13,36 +15,63 @@ jobs:
         working-directory: ios
     steps:
       - uses: actions/checkout@v4
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+          cache: false
+      - name: Build Xray core from official XTLS/libXray
+        run: |
+          set -o pipefail
+          git clone -q https://github.com/XTLS/libXray.git /tmp/libXray
+          cd /tmp/libXray
+          git checkout -q "$LIBXRAY_REF"
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          FLAGS="-isysroot $SDK -miphoneos-version-min=15.0 -arch arm64"
+          mkdir -p /tmp/xray/include
+          CGO_ENABLED=1 GOOS=ios GOARCH=arm64 CC="$(xcrun --sdk iphoneos -f clang)" \
+            CGO_CFLAGS="$FLAGS" CGO_LDFLAGS="$FLAGS" \
+            go build -trimpath -ldflags "-s -w" -buildmode=c-archive -o /tmp/xray/libXray.a ./cgo_bridge 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+          mv /tmp/xray/libXray.h /tmp/xray/include/
+          cp build/template/module.modulemap /tmp/xray/include/
+          mkdir -p "$GITHUB_WORKSPACE/ios/Frameworks"
+          xcodebuild -create-xcframework -library /tmp/xray/libXray.a -headers /tmp/xray/include \
+            -output "$GITHUB_WORKSPACE/ios/Frameworks/LibXray.xcframework"
+      - name: Download routing data
+        run: |
+          mkdir geo
+          curl -fsSL -o geo/geoip.dat https://github.com/v2fly/geoip/releases/latest/download/geoip.dat
+          curl -fsSL -o geo/geosite.dat https://github.com/v2fly/domain-list-community/releases/latest/download/dlc.dat
+          ls -l geo
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate Xcode project
         run: xcodegen generate
       - name: Build (unsigned)
         run: |
+          set -o pipefail
           xcodebuild -project ZPR.xcodeproj -scheme ZPR -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee -a "$GITHUB_WORKSPACE/build.log"
       - name: Package IPA
         run: |
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/ZPR.app Payload/
           zip -qry ZPR-share.ipa Payload
-          rm -rf Payload/ZPR.app/PlugIns
+          rm -rf Payload/ZPR.app/PlugIns/ZPRShare.appex
           zip -qry ZPR.ipa Payload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ZPR-ipa
-          path: |
-            ios/ZPR.ipa
-            ios/ZPR-share.ipa
-      - name: Publish IPA to ipa branch
+      - name: Publish result
+        if: always()
         working-directory: ${{ github.workspace }}
         run: |
-          mkdir /tmp/out && cp ios/ZPR.ipa ios/ZPR-share.ipa /tmp/out/
+          mkdir /tmp/out
+          if [ -f ios/ZPR.ipa ]; then cp ios/ZPR.ipa ios/ZPR-share.ipa /tmp/out/; fi
+          (grep -E "error:|error |Undefined|BUILD|undefined" build.log || tail -20 build.log) | head -60 > /tmp/out/result.txt || true
           cd /tmp/out
-          git init -q -b ipa
+          BR=ipa; [ -f ZPR.ipa ] || BR=ipa-log
+          git init -q -b $BR
           git config user.name "github-actions"
           git config user.email "actions@users.noreply.github.com"
-          git add ZPR.ipa ZPR-share.ipa
-          git commit -qm "ZPR.ipa build ${{ github.run_number }}"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" ipa
+          git add -A
+          git commit -qm "ZPR build ${{ github.run_number }} ${{ github.sha }}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" $BR

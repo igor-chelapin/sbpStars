@@ -9,8 +9,14 @@ targets:
     platform: iOS
     dependencies:
       - target: ZPRShare
+      - target: ZPRTunnel
     entitlements:
       path: ZPR/ZPR.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.ru.zpr.chat
+        com.apple.developer.networking.networkextension:
+          - packet-tunnel-provider
     sources:
       - path: ZPR
         excludes:
@@ -22,8 +28,8 @@ targets:
         PRODUCT_NAME: ZPR
         INFOPLIST_FILE: ZPR/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        MARKETING_VERSION: "1.2.0"
-        CURRENT_PROJECT_VERSION: "8"
+        MARKETING_VERSION: "1.3.0"
+        CURRENT_PROJECT_VERSION: "9"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: NO
@@ -32,6 +38,9 @@ targets:
     platform: iOS
     entitlements:
       path: ZPRShare/ZPRShare.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.ru.zpr.chat
     sources:
       - path: ZPRShare
         excludes:
@@ -42,8 +51,42 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: ru.zpr.chat.share
         PRODUCT_NAME: ZPRShare
         INFOPLIST_FILE: ZPRShare/Info.plist
-        MARKETING_VERSION: "1.2.0"
-        CURRENT_PROJECT_VERSION: "8"
+        MARKETING_VERSION: "1.3.0"
+        CURRENT_PROJECT_VERSION: "9"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+  ZPRTunnel:
+    type: app-extension
+    platform: iOS
+    entitlements:
+      path: ZPRTunnel/ZPRTunnel.entitlements
+      properties:
+        com.apple.developer.networking.networkextension:
+          - packet-tunnel-provider
+    sources:
+      - path: ZPRTunnel
+        excludes:
+          - Info.plist
+          - ZPRTunnel.entitlements
+      - path: geo/geoip.dat
+        buildPhase: resources
+      - path: geo/geosite.dat
+        buildPhase: resources
+    dependencies:
+      - framework: Frameworks/LibXray.xcframework
+        embed: false
+      - sdk: NetworkExtension.framework
+      - sdk: Security.framework
+      - sdk: libresolv.tbd
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ru.zpr.chat.tunnel
+        PRODUCT_NAME: ZPRTunnel
+        INFOPLIST_FILE: ZPRTunnel/Info.plist
+        MARKETING_VERSION: "1.3.0"
+        CURRENT_PROJECT_VERSION: "9"
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: NO

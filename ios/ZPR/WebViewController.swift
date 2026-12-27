@@ -1,6 +1,7 @@
 import UIKit
 import WebKit
 import PhotosUI
+import SwiftUI
 import AVFoundation
 import UniformTypeIdentifiers
 
@@ -113,6 +114,7 @@ final class WebViewController: UIViewController, PHPickerViewControllerDelegate,
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if webView.url == nil { showVPNButton(true) }
         retryLater()
     }
 
@@ -281,7 +283,14 @@ final class WebViewController: UIViewController, PHPickerViewControllerDelegate,
         download:function(u,t,n,m){q({a:'dl',u:u,t:t,n:n,m:m})},
         pickVideo:function(){q({a:'pickvid'})},
         _pend:'',
-        shareTake:function(){var p=this._pend;this._pend='';return p}};})();
+        shareTake:function(){var p=this._pend;this._pend='';return p}};
+        setInterval(function(){
+        var b=document.getElementById('sBody'),t=document.querySelector('#settings .ttl');
+        if(!b||!t||t.textContent!=='Настройки'||!b.firstChild||document.getElementById('zprVpnRow'))return;
+        var r=document.createElement('button');r.id='zprVpnRow';r.className='btn sec s-btn';r.textContent='VPN на весь телефон';
+        r.addEventListener('click',function(){var a={};try{a=JSON.parse(localStorage.getItem('zpr_s'))||{}}catch(e){}
+        q({a:'vpn',tok:a.tok||'',o:location.origin})});
+        b.insertBefore(r,b.firstChild)},500);})();
         """
     }
 
@@ -316,9 +325,54 @@ final class WebViewController: UIViewController, PHPickerViewControllerDelegate,
             }
         case "pickvid":
             pickVideo()
+        case "vpn":
+            openVPN(token: (d["tok"] as? String) ?? "", origin: (d["o"] as? String) ?? "")
         default:
             break
         }
+    }
+
+    // MARK: VPN
+
+    private func openVPN(token: String, origin: String) {
+        let model = VPNModel.shared
+        if !token.isEmpty { model.token = token }
+        if let u = URL(string: origin), u.scheme == "https", isTrusted(u.host) {
+            model.origin = origin
+        } else if model.origin.isEmpty {
+            model.origin = "https://" + (WebViewController.home.host ?? "")
+        }
+        var top: UIViewController = self
+        while let p = top.presentedViewController { top = p }
+        if top is UIHostingController<VPNView> { return }
+        let host = UIHostingController(rootView: VPNView(close: { [weak self] in self?.dismiss(animated: true) }))
+        top.present(host, animated: true)
+    }
+
+    // Если сервер не открывается, VPN можно включить прямо с этого экрана
+    private lazy var vpnButton: UIButton = {
+        let b = UIButton(type: .system)
+        b.setTitle("Не открывается? Включить VPN", for: .normal)
+        b.titleLabel?.font = .systemFont(ofSize: 17, weight: .semibold)
+        b.addTarget(self, action: #selector(vpnTapped), for: .touchUpInside)
+        b.translatesAutoresizingMaskIntoConstraints = false
+        return b
+    }()
+
+    @objc private func vpnTapped() { openVPN(token: "", origin: "") }
+
+    private func showVPNButton(_ show: Bool) {
+        if !show { vpnButton.removeFromSuperview(); return }
+        if vpnButton.superview != nil { return }
+        web.addSubview(vpnButton)
+        NSLayoutConstraint.activate([
+            vpnButton.centerXAnchor.constraint(equalTo: web.centerXAnchor),
+            vpnButton.centerYAnchor.constraint(equalTo: web.centerYAnchor)
+        ])
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        showVPNButton(false)
     }
 
     // MARK: WKDownloadDelegate
