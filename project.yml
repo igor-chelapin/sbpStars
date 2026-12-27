@@ -1,0 +1,40 @@
+name: VPNTest
+options:
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  VPNTest:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - target: Tunnel
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: VPN тест
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zpr.vpntest
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+  Tunnel:
+    type: app-extension
+    platform: iOS
+    sources: [Tunnel]
+    info:
+      path: Tunnel/Info.plist
+      properties:
+        CFBundleDisplayName: VPN тест
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).Provider
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.zpr.vpntest.tunnel
+        SWIFT_VERSION: "5.0"
