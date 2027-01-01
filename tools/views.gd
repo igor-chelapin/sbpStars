@@ -111,6 +111,21 @@ func _run() -> void:
 		main.jumpscare("hunter", 30.0)
 		await frames(8)
 		await shot("scare", 3)
+	if only == "touch":
+		await frames(20)
+		await touch_test()
+		get_tree().quit(0)
+		return
+	if want("hunt"):
+		await chapter(3)
+		main.state = "cutscene"
+		var g = main.world.ghouls[0]
+		g.position = Vector3(0.1, 0, -32.0)
+		g.face(Vector3(0, 0, -36))
+		g.play("Zombie_Scratch", 0.0)
+		await at(Vector3(0, 0, -34.2), PI)
+		main.hud.set_mode("play")
+		await shot("hunt", 10)
 	if want("flat"):
 		await chapter(2)
 		main.state = "cutscene"
@@ -162,3 +177,77 @@ func _run() -> void:
 		await at(Vector3(-5, 0, 7), -0.8, -0.05)
 		await shot("roof_wide", 3)
 	get_tree().quit(0)
+
+
+func tap(id: int, pos: Vector2, down: bool) -> void:
+	var e = InputEventScreenTouch.new()
+	e.index = id
+	e.position = pos
+	e.pressed = down
+	Input.parse_input_event(e)
+	await frames(2)
+
+
+func drag(id: int, pos: Vector2, rel: Vector2) -> void:
+	var e = InputEventScreenDrag.new()
+	e.index = id
+	e.position = pos
+	e.relative = rel
+	Input.parse_input_event(e)
+	await frames(2)
+
+
+## Настоящие касания: меню, стик, обзор, кнопки, пауза.
+func touch_test() -> void:
+	var b = main.hud.buttons[1].rect.get_center()
+	await tap(0, b, true)
+	await tap(0, b, false)
+	print("touch chapters menu: ", main.hud.mode)
+	b = main.hud.buttons[2].rect.get_center()
+	await tap(0, b, true)
+	await tap(0, b, false)
+	while main.state != "play":
+		await frames(1)
+	print("touch chapter: ", main.chapter)
+	var p = main.player
+	p.god = true
+	var from = p.position
+	await tap(0, Vector2(150, 450), true)
+	await drag(0, Vector2(150, 390), Vector2(0, -60))
+	await frames(20)
+	print("touch walk: ", snapped(from.distance_to(p.position), 0.01), " sprint=", p.sprinting)
+	from = p.position
+	await drag(0, Vector2(150, 320), Vector2(0, -70))
+	await frames(20)
+	print("touch run: ", snapped(from.distance_to(p.position), 0.01), " sprint=", p.sprinting)
+	var yaw = p.yaw
+	await tap(1, Vector2(800, 300), true)
+	await drag(1, Vector2(700, 300), Vector2(-100, 0))
+	print("touch look: ", snapped(p.yaw - yaw, 0.01), " still moving=", p.move)
+	await tap(1, Vector2(700, 300), false)
+	await tap(0, Vector2(150, 320), false)
+	print("touch stop: ", p.move)
+	for item in main.hud._play_buttons():
+		print("button ", item[0], " ", item[1])
+	var at_ = {}
+	for item in main.hud._play_buttons():
+		at_[item[0]] = item[1]
+	await tap(2, at_["attack"], true)
+	await tap(2, at_["attack"], false)
+	print("touch attack combo=", p.combo)
+	from = p.position
+	await tap(2, at_["dodge"], true)
+	await tap(2, at_["dodge"], false)
+	await frames(8)
+	print("touch dodge: ", snapped(from.distance_to(p.position), 0.01))
+	await tap(3, at_["human"], true)
+	await frames(5)
+	print("touch human: ", p.holding)
+	await tap(3, at_["human"], false)
+	await tap(4, at_["pause"], true)
+	await tap(4, at_["pause"], false)
+	print("touch pause: ", main.hud.mode, " ", get_tree().paused)
+	b = main.hud.buttons[0].rect.get_center()
+	await tap(4, b, true)
+	await tap(4, b, false)
+	print("touch resume: ", main.hud.mode, " ", get_tree().paused)

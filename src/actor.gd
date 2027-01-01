@@ -206,7 +206,7 @@ func wear_mask() -> void:
 		var a = lerpf(-1.25, 1.25, float(i) / w)
 		var y = lerpf(0.045, -0.035, float(j) / h)
 		var r = 0.098 - absf(y - 0.0) * 0.25
-		return Vector3(sin(a) * r, y + 0.015, -cos(a) * r - 0.012)
+		return Vector3(sin(a) * r, y - 0.022, -cos(a) * r - 0.012)
 	for i in w:
 		for j in h:
 			for k in [[0, 0], [1, 1], [1, 0], [0, 0], [0, 1], [1, 1]]:
@@ -216,7 +216,7 @@ func wear_mask() -> void:
 	var mi = MeshInstance3D.new()
 	mi.mesh = st.commit()
 	var m = StandardMaterial3D.new()
-	m.albedo_color = Color(0.62, 0.58, 0.5)
+	m.albedo_color = Color(0.5, 0.46, 0.39)
 	m.roughness = 0.45
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mi.material_override = m
@@ -230,7 +230,7 @@ func wear_mask() -> void:
 		tm.albedo_color = Color(0.05, 0.0, 0.0)
 		tooth.material_override = tm
 		var a = lerpf(-0.6, 0.6, i / 6.0)
-		tooth.position = Vector3(sin(a) * 0.1, 0.008, -cos(a) * 0.1 - 0.012)
+		tooth.position = Vector3(sin(a) * 0.1, -0.029, -cos(a) * 0.1 - 0.012)
 		head.add_child(tooth)
 
 

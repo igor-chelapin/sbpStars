@@ -302,7 +302,7 @@ func _chapter3() -> void:
 	_play_mode()
 	hud.fade_to(0.0, 1.2)
 	world._update_goal()
-	hud.hint("БИТЬ — когти. РЫВОК — уйти в момент замаха. Тяни стик до упора — бег.", 7.0)
+	hud.hint("РЫВОК — уйти в момент замаха, потом БЕЙ", 7.0)
 	thought("Она ждёт. Но сначала — они.")
 
 
@@ -434,7 +434,8 @@ func jumpscare(kind := "hunter", hold := 0.65) -> void:
 	var style = {"red_eyes": true, "sclera": Color(0.03, 0.0, 0.0), "skin": Color(0.72, 0.68, 0.74), "cloth": Color(0.05, 0.04, 0.05), "hair": Color(0.08, 0.06, 0.07), "glow": 0.03}
 	var face = world.actor(kind, Vector3.ZERO, style)
 	face.wear_mask()
-	face.mood("ALL_Angry", 1.0)
+	face.mood("EYE_Surprised", 0.8)
+	face.mood("BRW_Angry", 1.0)
 	face.snap_mood()
 	var bone = face.skeleton.find_bone("J_Bip_C_Head")
 	var head_y: float = face.skeleton.get_bone_global_pose(bone).origin.y + 0.055
@@ -443,7 +444,7 @@ func jumpscare(kind := "hunter", hold := 0.65) -> void:
 	face.position = near + fwd * 0.55
 	var light = OmniLight3D.new()
 	light.light_color = Color(1.0, 0.55, 0.5)
-	light.light_energy = 1.3
+	light.light_energy = 0.42
 	light.omni_range = 1.6
 	world.add_child(light)
 	light.global_position = eye + fwd * 0.1 + Vector3(0, -0.2, 0)
@@ -651,7 +652,12 @@ func boss_defeated() -> void:
 	if world.blocked(front.x, front.z, 0.2):
 		l.face(Vector3.ZERO)
 		front = l.position + l.forward() * 1.35
-	await cam_move(Vector3(front.x, 1.25, front.z), l.position + Vector3(0, 0.75, 0), 2.0)
+	await cam_move(Vector3(front.x, 1.25, front.z), l.position + Vector3(0, 0.75, 0), 1.6)
+	if g != gen: return
+	# присаживаемся к ней и заглядываем в лицо снизу
+	var hp: Vector3 = l.head_position()
+	var low: Vector3 = hp + l.forward() * 0.62
+	await cam_move(Vector3(low.x, maxf(0.35, hp.y - 0.42), low.z), hp, 1.3)
 	if g != gen: return
 	l.red_eyes(true)
 	var d = line("l_end", "Ну же. Ты ведь так хочешь есть.")

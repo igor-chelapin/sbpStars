@@ -173,9 +173,9 @@ func begin(skip_intro: bool) -> void:
 	boss.arms.grow = 0.0
 	boss.arms.grow_speed = 0.0
 	main.hud.fade_to(0.0, 1.5)
-	await main.cam_move(Vector3(0.9, 1.6, -5.4), Vector3(0, 1.35, -8.5), 3.6)
+	await main.cam_move(Vector3(0.55, 1.45, -6.7), Vector3(0, 1.3, -8.5), 3.6)
 	if g != main.gen: return
-	boss.face(Vector3(0.9, 0, -5.4))
+	boss.face(Vector3(0.55, 0, -6.7))
 	boss.play("Idle_FoldArms", 0.5)
 	_strike()
 	await main.wait(0.6)
