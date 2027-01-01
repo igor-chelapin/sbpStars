@@ -1,5 +1,5 @@
 extends "res://src/world.gd"
-## Глава 5: крыша. Гроза и бой с Лерой.
+## Глава 10: крыша. Гроза и бой с Лерой.
 
 const Boss = preload("res://src/boss.gd")
 const Ghoul = preload("res://src/ghoul.gd")
@@ -153,6 +153,12 @@ func _city() -> void:
 
 
 func begin(skip_intro: bool) -> void:
+	main.combat = true
+	main.can_dodge = true
+	main.bars = true
+	main.player.hunger = 50.0
+	Snd.music("fight", 1.5)
+	Snd.rain(true, -7.0)
 	var boss = Boss.new()
 	add_child(boss)
 	boss.init(self, main, Vector3(0, 0, -8.5), false)
@@ -161,6 +167,7 @@ func begin(skip_intro: bool) -> void:
 	main.boss = boss
 	objective = null
 	if skip_intro:
+		main.hud.fade_to(0.0, 0.8)
 		_fight()
 		return
 	var g = main.gen
@@ -180,7 +187,7 @@ func begin(skip_intro: bool) -> void:
 	_strike()
 	await main.wait(0.6)
 	if g != main.gen: return
-	main.line("l_came", "Ты сам пришёл ко мне. Значит, хочешь.")
+	main.line("l_truth", "Теперь ты помнишь, кто кого укусил?")
 	await main.wait(3.6)
 	if g != main.gen: return
 	boss.arms.grow_speed = 1.4

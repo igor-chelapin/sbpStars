@@ -26,13 +26,13 @@ func shot(name_: String, warm := 8) -> void:
 	await frames(warm)
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, name_])
-	print("shot ", name_)
+	print("shot %s draws=%d tris=%dk" % [name_, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
 	RenderingServer.render_loop_enabled = false
 
 
 func chapter(n: int, retry := true) -> void:
 	main.start_chapter(n, retry)
-	while main.state == "card" or main.world == null:
+	while main.state == "card" or main.world == null or not main.world.is_inside_tree():
 		await frames(1)
 	await frames(15)
 	main.hud._card_t = 0.0
@@ -66,51 +66,184 @@ func _run() -> void:
 		await shot("menu")
 	if want("yard"):
 		await chapter(1)
-		await at(Vector3(0, 0, 31), 0.0)
-		await shot("yard_a")
-		await at(Vector3(0, 0, 14), 0.25)
-		await shot("yard_b")
-		await at(Vector3(-1, 0, -18), 0.0)
-		await shot("yard_c")
-		await at(Vector3(0, 0, -30), 0.0)
-		await shot("yard_door")
-		main.player.torch.visible = false
-		main.world.omni(Vector3(2.4, 2.1, -35.6), Color(1.0, 0.8, 0.7), 0.9, 4.5)
-		await look(Vector3(2.4, 1.35, -36.4), Vector3(2.9, 1.05, -38.1))
-		await shot("lera_bench")
-		await look(Vector3(4.9, 1.2, -36.9), Vector3(2.9, 0.8, -38.1))
-		await shot("lera_side")
-		var l = main.world.lera
-		l.play("Idle", 0.0)
-		l.position = Vector3(2.35, 0, -36.5)
-		l.face(Vector3(2.35, 0, -35.0))
-		l.mood("ALL_Joy", 0.7)
-		await look(Vector3(2.33, 1.46, -35.9), Vector3(2.35, 1.45, -36.5))
-		await shot("lera_face", 20)
-		l.red_eyes(true)
-		l.calm()
-		l.mood("HA_Fung1", 1.0)
-		l.mood("ALL_Angry", 0.35)
-		l.mood("MTH_Joy", 0.6)
-		await shot("lera_evil", 20)
-		await look(Vector3(2.33, 1.46, -36.05), Vector3(2.35, 1.45, -36.5))
-		main.hud.ui.visible = false
-		await shot("lera_close", 12)
-		l.calm()
-		l.mood("MTH_A", 1.0)
-		l.mood("ALL_Surprised", 1.0)
-		l.mood("HA_Fung1", 1.0)
-		await shot("lera_scream", 20)
-		main.hud.ui.visible = true
-		await look(Vector3(1.2, 1.3, -34.4), Vector3(2.35, 1.0, -36.5))
-		await shot("lera_full", 10)
-	if want("scare"):
+		await at(Vector3(139, 0, 12), PI / 2)
+		await shot("y1_start", 10)
+		await at(Vector3(112, 0, 11), PI / 2)
+		await shot("y2_street")
+		await at(Vector3(96, 0, 60), 0.7)
+		await shot("y3_park")
+		await at(Vector3(40, 0, 22), 0.9)
+		await shot("y4_house")
+		await at(Vector3(8.5, 0, 20), 0.0)
+		await shot("y5_door")
+		await at(Vector3(-32, 0, 60), PI * 0.5)
+		await shot("y6_private")
+		await at(Vector3(80, 0, 108), PI + 0.35, 0.3)
+		await shot("y7_mast")
+		await look(Vector3(60, 45, 90), Vector3(20, 0, 0), 70.0)
+		await shot("y8_top")
+	if want("ui"):
+		Save.visited = {}
+		Save.chapter = 4
+		Geo.fake = Vector2(52.7401, 41.4352)
+		main.open_map()
+		await frames(30)
+		await shot("u1_map")
+		main._geo_gate(8)
+		await frames(40)
+		await shot("u2_radar")
+		Geo.fake = null
 		await chapter(1)
-		await at(Vector3(0, 0, -10), 0.0)
+		main.player.position = Vector3(140.3, 0, 11.4)
+		main.player.yaw = 0.0
+		await frames(6)
+		main.hud.phone("Лера", "Ты где? Я тебя вижу из окна.")
+		await frames(12)
+		main.hud._sub_t = 0.0
+		await shot("u3_gesture")
+		main.hud.show_note("ПРОПАЛ ЧЕЛОВЕК", "1 ноября вышел с ночной смены и не вернулся домой.\n\nРост 178. Белая толстовка, тёмные джинсы.")
+		await frames(5)
+		await shot("u4_note")
+		main.hud.note_text = ""
+		main.keypad("КОД ДОМОФОНА", "4719")
+		await frames(5)
+		await shot("u5_code")
+		main.hud.mini = {}
+		main.levers("ВКЛЮЧИ СВЕТ", 2)
+		await frames(30)
+		await shot("u6_levers")
+		main.hud.mini = {}
+	if want("tower"):
+		await chapter(3)
 		main.state = "cutscene"
-		main.jumpscare("hunter", 30.0)
-		await frames(8)
-		await shot("scare", 3)
+		await at(Vector3(12, 0, 12), PI * 1.15)
+		await shot("t1_start", 10)
+		main.hud.ui.visible = false
+		await at(Vector3(83.5, 0, 89), 0.0)
+		await shot("t2_box")
+		await at(Vector3(76, 0, 128), PI - 0.5, 0.35)
+		await shot("t3_mast")
+		await at(Vector3(31, 0, 178), PI / 2)
+		await shot("t4_console")
+		var gh = main.world.ghouls[0]
+		gh.position = Vector3(40, 0, 24)
+		gh.rotation.y = -PI / 2 - 0.2
+		await at(Vector3(47, 0, 25), PI / 2)
+		await shot("t5_searcher")
+		main.hud.ui.visible = true
+	if want("store"):
+		await chapter(4)
+		main.state = "cutscene"
+		main.hud.ui.visible = false
+		var w = main.world
+		await at(w.at(5, 16), -PI / 2)
+		await shot("a1_lit", 10)
+		w.power(false)
+		await at(w.at(9, 15), 0.0)
+		await shot("a2_dark")
+		w.beast.visible = true
+		w.beast.position = w.at(9, 12.4)
+		w.beast.face(w.at(9, 15))
+		await at(w.at(9, 14), 0.0)
+		await shot("a3_beast", 14)
+		await at(w.at(30, 13), -PI / 2 - 0.2, -0.1)
+		await shot("a4_meat")
+		await at(w.at(28, 18.4), PI, -0.05)
+		await shot("a5_guard")
+		await at(w.at(17, 4.5), -0.3)
+		await shot("a6_sign")
+		main.hud.ui.visible = true
+	if want("rio"):
+		await chapter(5)
+		main.state = "cutscene"
+		main.hud.ui.visible = false
+		var w = main.world
+		await at(w.at(13.5, 13.5), 0.0)
+		await shot("b1_hall", 10)
+		await at(w.at(5, 7), 0.3)
+		await shot("b2_shop")
+		w.dolls[0].position = w.at(13, 12)
+		w.dolls[1].position = w.at(14.3, 12.3)
+		w.dolls[2].position = w.at(12.2, 11.6)
+		for i in 3: w.dolls[i].face(w.at(13.5, 14))
+		await at(w.at(13.5, 13.4), 0.0)
+		await shot("b3_dolls")
+		await at(w.at(14, 13.6), PI)
+		await shot("b4_lift")
+		main.hud.ui.visible = true
+	if want("akva"):
+		await chapter(6)
+		main.state = "cutscene"
+		main.hud.ui.visible = false
+		var w = main.world
+		await at(w.at(1, 1), PI * 1.3)
+		await shot("c1_gray", 10)
+		await at(w.at(3, 3), -PI / 2)
+		main.player.next_filter()
+		await shot("c2_blue")
+		main.player.next_filter()
+		w.stalkers[0].position = w.at(18, 9)
+		w.stalkers[0].face(w.at(18, 12))
+		await at(w.at(18, 11), 0.0)
+		await shot("c3_red", 10)
+		main.player.next_filter()
+		for i in 3:
+			w._finish_paint(i)
+			w.env.adjustment_saturation = [0.35, 0.7, 1.05][i]
+			await frames(4)
+			var q = w.mark(str(i + 1))
+			await look(q + Vector3(0, 1.5, 1.35), q + Vector3(0, 1.45, 0.2))
+			await shot("c%d_art" % (4 + i), 12)
+		main.hud.ui.visible = true
+	if want("karusel"):
+		await chapter(7)
+		main.state = "cutscene"
+		main.hud.ui.visible = false
+		var w = main.world
+		await at(w.at(4, 3.6), PI)
+		await shot("d1_hall", 24)
+		w._apply("girl")
+		w.items.man.visible = true
+		await at(w.at(4, 4.4), PI)
+		await shot("d2_girl")
+		w._apply("poster_bad")
+		await at(w.at(4.1, 6.9), PI / 2 + 0.5)
+		await shot("d3_poster")
+		await at(w.at(15, 10.6), 0.0)
+		w.ride.rotation.y = -1.57 - 1.57
+		await shot("d4_ride", 10)
+		main.hud.ui.visible = true
+	if want("bell"):
+		await chapter(8)
+		main.state = "cutscene"
+		main.hud.ui.visible = false
+		var w = main.world
+		await at(Vector3(96, 0, 88), -PI / 2 - 0.4)
+		await shot("e1_river", 10)
+		await at(Vector3(14, 0, 30), 0.35, 0.12)
+		await shot("e2_tower")
+		await at(Vector3(4, 0, 12), 0.1, 0.25)
+		await shot("e3_rope")
+		await at(Vector3(-20, 0, -8), 0.3, 0.1)
+		await shot("e4_cathedral")
+		w.ghouls[0].position = Vector3(5, 0, 11)
+		w.ghouls[0].unmask(100.0)
+		w.ghouls[0].face(Vector3(4, 0, 16))
+		await at(Vector3(5, 0, 14), 0.0)
+		await shot("e5_human", 12)
+		main.hud.ui.visible = true
+	if want("climb"):
+		await chapter(9)
+		main.state = "cutscene"
+		main.hud.ui.visible = false
+		var w = main.world
+		w._labels_now()
+		main.player.position = Vector3(w.SX + 0.7, 0, w.SZ + 1.2)
+		await at(Vector3(w.SX + 0.7, 0, w.SZ + 1.0), PI, 0.15)
+		await shot("f1_up", 10)
+		await at(Vector3(w.SX + 2.15, 1.5, w.SZ + 5.2), 0.15, 0.2)
+		await shot("f2_floor")
+		main.hud.ui.visible = true
 	if only == "touch":
 		await frames(20)
 		await touch_test()
@@ -162,7 +295,7 @@ func _run() -> void:
 		await at(S.at(9, 11), PI)
 		await shot("stairs_exit")
 	if want("roof"):
-		await chapter(5)
+		await chapter(10)
 		main.state = "cutscene"
 		await at(Vector3(0, 0, 6), 0.0)
 		await shot("roof_a")
@@ -197,57 +330,145 @@ func drag(id: int, pos: Vector2, rel: Vector2) -> void:
 	await frames(2)
 
 
-## Настоящие касания: меню, стик, обзор, кнопки, пауза.
+## Настоящие касания: карта, стик, обзор, жесты, кодовый замок, рычаги, пауза.
 func touch_test() -> void:
-	var b = main.hud.buttons[1].rect.get_center()
-	await tap(0, b, true)
-	await tap(0, b, false)
-	print("touch chapters menu: ", main.hud.mode)
-	b = main.hud.buttons[2].rect.get_center()
-	await tap(0, b, true)
-	await tap(0, b, false)
+	Save.visited = {}
+	Save.chapter = 1
+	for k in 11:
+		Save.visited["c%d" % k] = "skip"
+	var H = main.hud
+	var press = func(r: Rect2) -> void:
+		await tap(0, r.get_center(), true)
+		await tap(0, r.get_center(), false)
+	for b in H.buttons:
+		if b.id == "chapters":
+			await press.call(b.rect)
+			break
+	print("touch map: ", H.mode, " buttons=", H.buttons.size())
+	for b in H.buttons:
+		if b.id == "play":
+			await press.call(b.rect)
+			break
 	while main.state != "play":
 		await frames(1)
-	print("touch chapter: ", main.chapter)
 	var p = main.player
 	p.god = true
+	print("touch chapter ", main.chapter)
+	# стик и обзор
 	var from = p.position
 	await tap(0, Vector2(150, 450), true)
 	await drag(0, Vector2(150, 390), Vector2(0, -60))
-	await frames(20)
-	print("touch walk: ", snapped(from.distance_to(p.position), 0.01), " sprint=", p.sprinting)
-	from = p.position
-	await drag(0, Vector2(150, 320), Vector2(0, -70))
-	await frames(20)
-	print("touch run: ", snapped(from.distance_to(p.position), 0.01), " sprint=", p.sprinting)
+	await frames(15)
 	var yaw = p.yaw
-	await tap(1, Vector2(800, 300), true)
-	await drag(1, Vector2(700, 300), Vector2(-100, 0))
-	print("touch look: ", snapped(p.yaw - yaw, 0.01), " still moving=", p.move)
-	await tap(1, Vector2(700, 300), false)
-	await tap(0, Vector2(150, 320), false)
-	print("touch stop: ", p.move)
-	for item in main.hud._play_buttons():
-		print("button ", item[0], " ", item[1])
-	var at_ = {}
-	for item in main.hud._play_buttons():
-		at_[item[0]] = item[1]
-	await tap(2, at_["attack"], true)
-	await tap(2, at_["attack"], false)
-	print("touch attack combo=", p.combo)
-	from = p.position
-	await tap(2, at_["dodge"], true)
-	await tap(2, at_["dodge"], false)
-	await frames(8)
-	print("touch dodge: ", snapped(from.distance_to(p.position), 0.01))
-	await tap(3, at_["human"], true)
-	await frames(5)
-	print("touch human: ", p.holding)
-	await tap(3, at_["human"], false)
-	await tap(4, at_["pause"], true)
-	await tap(4, at_["pause"], false)
-	print("touch pause: ", main.hud.mode, " ", get_tree().paused)
-	b = main.hud.buttons[0].rect.get_center()
-	await tap(4, b, true)
-	await tap(4, b, false)
-	print("touch resume: ", main.hud.mode, " ", get_tree().paused)
+	await tap(1, Vector2(800, 200), true)
+	await drag(1, Vector2(700, 200), Vector2(-100, 0))
+	await tap(1, Vector2(700, 200), false)
+	await tap(0, Vector2(150, 390), false)
+	print("touch walk ", snapped(from.distance_to(p.position), 0.01), " look ", snapped(p.yaw - yaw, 0.01), " stop ", p.move)
+	# тянуть объявление
+	p.position = Vector3(140.3, 0, 11.3)
+	p.yaw = 0.0
+	await frames(4)
+	var f = main.focus_spot
+	print("focus ", f.get("id", "-"), " ", f.get("kind", "-"))
+	var h0 = Hap.log_count
+	var c = H.spot_screen(f)
+	await tap(2, c, true)
+	for i in 12:
+		await drag(2, c + Vector2(0, i * 22.0), Vector2(0, 22))
+	await tap(2, c, false)
+	await frames(3)
+	print("pull done: note=", H.note_text != "", " haptic ticks=", Hap.log_count - h0)
+	await frames(30)
+	await tap(2, Vector2(600, 300), true)
+	await tap(2, Vector2(600, 300), false)
+	await frames(4)
+	print("note closed: ", H.note_text == "", " state ", main.state)
+	# каждый вид жеста на пробной точке
+	for kind in ["hold", "turn", "rub", "tap", "tune"]:
+		var ok = [false]
+		main.play_mode()
+		main.world.spots.clear()
+		main.world.add_spot("t", p.position + p.dir() * 1.2, 3.0, "проба", func():
+			main.world.remove_spot("t")
+			ok[0] = true, kind)
+		await frames(4)
+		f = main.focus_spot
+		c = H.spot_screen(f)
+		await tap(3, c, true)
+		for i in 260:
+			if ok[0]:
+				break
+			match kind:
+				"turn": await drag(3, c + Vector2(cos(i * 0.3), sin(i * 0.3)) * 60.0, Vector2(5, 5))
+				"rub": await drag(3, c + Vector2((i % 2) * 50.0, 0), Vector2(50.0 if i % 2 else -50.0, 0))
+				"tap":
+					await tap(3, c, false)
+					await tap(3, c, true)
+				"tune":
+					var dx = clampf((f.target - f.get("v", 0.5)) * 520.0, -20.0, 20.0)
+					await drag(3, c, Vector2(dx, 0))
+				_: await frames(1)
+		await tap(3, c, false)
+		print("gesture ", kind, ": ", ok[0])
+	# отпустил раньше времени — прогресс уходит
+	main.world.add_spot("t2", p.position + p.dir() * 1.2, 3.0, "проба", func(): print("WRONG"), "hold", {"need": 3.0})
+	await frames(4)
+	f = main.focus_spot
+	await tap(3, H.spot_screen(f), true)
+	await frames(20)
+	var was = f.p
+	await tap(3, H.spot_screen(f), false)
+	await frames(20)
+	print("hold released: ", snapped(was, 0.01), " -> ", snapped(f.p, 0.01))
+	main.world.spots.clear()
+	# замок и рычаги
+	var res = []
+	var run = func(): res.append(await main.keypad("КОД", "47"))
+	run.call()
+	await frames(3)
+	for d in ["5", "5", "4", "7"]:
+		for r in H._mini_rects():
+			if r[0] == d:
+				await press.call(r[1])
+				break
+	await frames(4)
+	print("keypad: ", res)
+	var run2 = func(): res.append(await main.levers("РЫЧАГИ", 2))
+	run2.call()
+	for guard in 600:
+		await frames(1)
+		if H.mini.is_empty():
+			break
+		if H.mini.show < 0.0 and not H.mini.has("done"):
+			var k = H.mini.seq[H.mini.at]
+			await press.call(H._mini_rects()[k][1])
+	print("levers: ", res)
+	# фонарь
+	p.kill_torch()
+	for i in 12:
+		for b in H._play_buttons():
+			if b[0] == "torch":
+				await tap(4, b[1], true)
+				await tap(4, b[1], false)
+				break
+	print("torch revived: ", not p.torch_dead)
+	for b in H._play_buttons():
+		if b[0] == "pause":
+			await tap(4, b[1], true)
+			await tap(4, b[1], false)
+			break
+	print("pause: ", H.mode)
+	# радар
+	get_tree().paused = false
+	Save.visited.erase("c8")
+	Geo.fake = Vector2(52.7350, 41.4500)
+	main.start_chapter(8)
+	await frames(30)
+	print("geo far: ", main.state, " ", roundi(Geo.distance("bell")), " m ", Geo.side("bell"))
+	Geo.fake = Vector2(52.7268, 41.4592)
+	for i in 200:
+		await frames(1)
+		if main.state != "geo":
+			break
+	print("geo here: ", main.state, " visited=", Save.visited.get("c8"))

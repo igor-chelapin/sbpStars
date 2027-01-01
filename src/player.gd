@@ -27,6 +27,12 @@ var stamina := 100.0
 var hunger := 0.0
 var humanity := 100.0
 
+var filter := 0                # 0 белый, 1 синий, 2 красный свет
+var stones := 0
+var torch_dead := false
+var torch_charge := 0.0
+var loud := 0.0                # насколько громко идём: 0..1
+var _acc := Vector3.ZERO
 var trauma := 0.0
 var dodge_t := 0.0
 var iframe := 0.0
@@ -113,12 +119,75 @@ func dir() -> Vector3:
 
 func shake(amount: float) -> void:
 	trauma = minf(1.0, trauma + amount)
+	Hap.buzz(int(25 + amount * 190.0), 0.25 + amount * 0.75)
 
 
 func set_flash(on: bool) -> void:
+	if torch_dead:
+		charge(0.12)
+		return
 	flash_on = on
 	torch.visible = on
 	Snd.sfx("click", -2.0)
+
+
+## Фонарь сдох: оживает, если потрясти телефон.
+func kill_torch() -> void:
+	torch_dead = true
+	torch_charge = 0.0
+	torch.visible = false
+	flash_on = false
+
+
+func charge(amount: float) -> void:
+	torch_charge = minf(1.0, torch_charge + amount)
+	Hap.buzz(25, 0.3 + torch_charge * 0.6)
+	Snd.sfx("click", -6.0, 0.8 + torch_charge * 0.5)
+	torch.visible = randf() < torch_charge * 0.6
+	if torch_charge >= 1.0:
+		torch_dead = false
+		flash_on = true
+		torch.visible = true
+		main.hud.shake_hint(0.0)
+		main.torch_revived.emit()
+
+
+func _shake_torch(delta: float) -> void:
+	if not torch_dead:
+		return
+	var a = Input.get_accelerometer()
+	if (a - _acc).length() > 7.0:
+		charge(delta * 2.2)
+	_acc = a
+	torch_charge = maxf(0.0, torch_charge - delta * 0.05)
+	main.hud.shake_hint(maxf(0.02, torch_charge))
+
+
+func next_filter() -> void:
+	filter = (filter + 1) % 3
+	torch.light_color = [Color(1.0, 0.94, 0.82), Color(0.25, 0.4, 1.0), Color(1.0, 0.12, 0.08)][filter]
+	torch.light_energy = [3.6, 6.5, 6.0][filter]
+	Snd.sfx("click", 3.0, 1.0 + filter * 0.2)
+	Hap.tap()
+	if world.has_method("on_filter"):
+		world.on_filter(filter)
+
+
+func throw_stone() -> void:
+	if stones <= 0:
+		return
+	stones -= 1
+	Snd.sfx("whoosh", 0.0, 1.5)
+	var d = 11.0
+	while d > 2.0 and not world.sees(position, position + dir() * d):
+		d -= 0.5
+	var at = position + dir() * d
+	await get_tree().create_timer(0.55, false).timeout
+	if is_instance_valid(world) and world.is_inside_tree():
+		Snd.sfx3d("glass_crunch", world, at + Vector3(0, 0.5, 0), 10.0, 40.0)
+		Hap.tap()
+		if world.has_method("heard"):
+			world.heard(at, 1.0)
 
 
 func dodge() -> void:
@@ -220,6 +289,7 @@ func damage(amount: float, from: Vector3) -> bool:
 
 func update(delta: float) -> void:
 	_t += delta
+	_shake_torch(delta)
 	attack_cd = maxf(0.0, attack_cd - delta)
 	power_cd = maxf(0.0, power_cd - delta)
 	iframe = maxf(0.0, iframe - delta)
@@ -246,6 +316,10 @@ func update(delta: float) -> void:
 		if _walked > (2.1 if sprinting else 1.55):
 			_walked = 0.0
 			Snd.sfx(world.step_sound, -4.0 if sprinting else -9.0, randf_range(0.9, 1.1))
+	var want = (1.0 if sprinting else 0.55 * mv.length()) if moving else 0.0
+	loud = move_toward(loud, want, delta * (2.5 if want > loud else 1.2))
+	if world.has_method("floor_y"):
+		position.y = world.floor_y(position)
 	_bob = lerpf(_bob, 1.0 if moving else 0.0, minf(1.0, delta * 8.0))
 	if stamina < 15.0 and _calm > 1.0:
 		_calm = 0.0

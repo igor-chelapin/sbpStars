@@ -197,6 +197,16 @@ func animate_face(delta: float) -> void:
 
 
 ## Костяная маска на нижней половине лица.
+var mask_parts: Array = []
+
+
+## Каким его видит герой (маска, красные глаза) и какой он на самом деле.
+func reveal(human: bool) -> void:
+	for m in mask_parts:
+		m.visible = not human
+	red_eyes(not human)
+
+
 func wear_mask() -> void:
 	var st = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -221,6 +231,7 @@ func wear_mask() -> void:
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mi.material_override = m
 	head.add_child(mi)
+	mask_parts.append(mi)
 	for i in 7:
 		var tooth = MeshInstance3D.new()
 		var b = BoxMesh.new()
@@ -232,6 +243,7 @@ func wear_mask() -> void:
 		var a = lerpf(-0.6, 0.6, i / 6.0)
 		tooth.position = Vector3(sin(a) * 0.1, -0.029, -cos(a) * 0.1 - 0.012)
 		head.add_child(tooth)
+		mask_parts.append(tooth)
 
 
 static var _merged := {}

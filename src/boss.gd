@@ -101,7 +101,7 @@ func take_hit(amount: float, _from: Vector3, push := 1.0) -> void:
 			main.line("l_stop", "Хватит притворяться человеком!")
 			main.boss_phase(2)
 		else:
-			main.line("l_same", "Ты такой же, как я!")
+			main.line("l_same", "Я такая, потому что ты меня такой сделал!")
 			main.boss_phase(3)
 
 

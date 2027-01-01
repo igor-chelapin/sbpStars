@@ -22,6 +22,13 @@ var mirror_light: OmniLight3D
 var crack: Node3D
 var _mirroring := true
 var _last := Vector3.ZERO
+var phone_node: Node3D
+var calendar: Label3D
+var fog_glass: StandardMaterial3D
+var wardrobe: Node3D
+var scribbles: Array = []
+var room_light: OmniLight3D
+var _ring := -1.0
 
 
 func build() -> void:
@@ -37,6 +44,8 @@ func build() -> void:
 	_landing()
 	commit()
 	_lights()
+	_extras()
+	cell = 0.3
 	build_astar()
 	step = 0
 
@@ -344,10 +353,53 @@ func _lights() -> void:
 
 # ---------- сценарий ----------
 
-func begin() -> void:
+func _extras() -> void:
+	# телефон в коридоре
+	var wood = pbr("wood", Color(0.55, 0.4, 0.3))
+	box(Vector3(-3.6, 0.4, 0.62), Vector3(0.5, 0.8, 0.5), wood, true)
+	phone_node = Node3D.new()
+	phone_node.position = Vector3(-3.6, 0.86, 0.62)
+	add_child(phone_node)
+	var red = color_mat(Color(0.4, 0.03, 0.03), 0.3, 0.1)
+	var b = BoxMesh.new()
+	b.size = Vector3(0.24, 0.1, 0.2)
+	mesh(b, Vector3.ZERO, red, phone_node)
+	var tube = BoxMesh.new()
+	tube.size = Vector3(0.28, 0.05, 0.06)
+	mesh(tube, Vector3(0, 0.09, 0), red, phone_node)
+	box(Vector3(2.9, 1.6, 0.9), Vector3(0.45, 0.6, 0.08), pbr("metal", Color(0.6, 0.6, 0.62), 0.5, 0.4))
+	box(Vector3(3.55, 1.3, 1.5), Vector3(0.35, 1.3, 0.25), color_mat(Color(0.06, 0.06, 0.09), 0.95))
+	# отрывной календарь
+	box(Vector3(0.0, 1.55, -0.92), Vector3(0.34, 0.44, 0.02), color_mat(Color(0.75, 0.73, 0.66), 0.9))
+	calendar = label3d("1\nНОЯБРЯ", Vector3(0.0, 1.55, -0.905), 0.0, 0.11, Color(0.5, 0.02, 0.02), "ui")
+	# дверца шкафа с диктофоном
+	wardrobe = Node3D.new()
+	wardrobe.position = Vector3(3.44, 1.05, 3.55)
+	add_child(wardrobe)
+	var d = BoxMesh.new()
+	d.size = Vector3(0.04, 1.9, 0.94)
+	mesh(d, Vector3(0, 0, -0.47), pbr("wood", Color(0.6, 0.42, 0.3)), wardrobe)
+	# запотевшее зеркало
+	var q = QuadMesh.new()
+	q.size = Vector2(1.38, 1.18)
+	fog_glass = StandardMaterial3D.new()
+	fog_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fog_glass.albedo_color = Color(0.55, 0.62, 0.66, 0.0)
+	fog_glass.roughness = 0.9
+	mesh(q, Vector3(2.0, 1.55, MIRROR_Z + 0.012), fog_glass)
+	# надписи, которые проступят потом
+	for t in [["НЕ ВЕРЬ ЕЙ", Vector3(-3.98, 1.9, 2.0), PI / 2, 0.3], ["НЕ ВЕРЬ СЕБЕ", Vector3(0.2, 1.7, 5.48), PI, 0.3], ["1 НОЯБРЯ 1 НОЯБРЯ 1 НОЯБРЯ", Vector3(-2.2, 2.45, 1.09), 0.0, 0.17],
+			["ОНА СТОИТ СЗАДИ", Vector3(2.4, 1.6, 1.09), 0.0, 0.2], ["Я УЖЕ ЭТО ЧИТАЛ", Vector3(-3.98, 0.95, 2.1), PI / 2, 0.18], ["ТЫ ОПЯТЬ ЗАБЫЛ", Vector3(0.0, 2.3, 0.92), PI, 0.2]]:
+		var l = label3d(t[0], t[1], t[2], t[3], Color(0.5, 0.02, 0.02))
+		l.visible = false
+		scribbles.append(l)
+
+
+func begin(_retry: bool) -> void:
 	var g = main.gen
-	main.state = "cutscene"
-	main.hud.set_mode("cutscene")
+	main.cutscene()
+	Snd.ambience("amb_belly", -16.0)
+	Snd.rain(true, -24.0)
 	var cam = main.player.cam
 	main.player.cam_free = true
 	cam.global_transform = Transform3D(Basis.from_euler(Vector3(1.35, PI * 0.5, 0)), Vector3(-3.4, 0.85, 4.3))
@@ -364,32 +416,218 @@ func begin() -> void:
 	await main.cam_move(Vector3(-2.4, 1.62, 3.6), Vector3(0.8, 1.0, 5.0), 2.2)
 	if g != main.gen: return
 	main.resume_player(Vector3(-2.4, 0, 3.6), Vector3(0.8, 0, 5.0))
-	_set_step(1)
+	_to_step(1)
 
 
-func _set_step(n: int) -> void:
+func _to_step(n: int) -> void:
 	step = n
 	match n:
 		1:
 			main.goal("Выключи телевизор")
 			objective = Vector3(0.8, 1.1, 4.9)
-			add_spot("tv", Vector3(0.8, 0, 4.4), 1.3, "Выключить телевизор", _tv)
+			add_spot("tv", Vector3(1.15, 0, 4.6), 1.5, "Повернуть ручку", _tv, "turn", {"need": 1.0, "y": 0.95})
 		2:
+			main.goal("Ответь на звонок")
+			objective = Vector3(-3.6, 1.0, 0.6)
+			_ring = 0.0
+			add_spot("phone", Vector3(-3.5, 0, 0.6), 1.5, "Снять трубку", _phone_call, "pull", {"dir": Vector2(0, -1), "y": 1.0, "step": func(p): phone_node.get_child(1).position.y = 0.09 + p * 0.3})
+		3:
 			main.goal("Ты хочешь есть. Открой холодильник")
 			objective = Vector3(-3.4, 1.3, -3.9)
-			add_spot("fridge", Vector3(-2.9, 0, -3.5), 1.2, "Открыть холодильник", _fridge)
-		3:
+			add_spot("fridge", Vector3(-3.2, 0, -3.7), 1.5, "Открыть холодильник", _fridge, "pull", {"dir": Vector2(-1, 0), "y": 1.1, "step": func(p):
+				fridge_door.rotation.y = p * 0.9
+				fridge_light.light_energy = p * 0.9})
+		4:
 			main.goal("Умойся")
 			objective = Vector3(2.0, 1.5, -4.4)
-			add_spot("sink", Vector3(2.0, 0, -3.8), 1.1, "Умыться", _mirror)
-		4:
+			add_spot("sink", Vector3(2.0, 0, -4.1), 1.5, "Открыть горячую воду", _water, "turn", {"need": 2.0, "y": 1.0, "step": func(p): fog_glass.albedo_color.a = p * 0.93})
+		45:
+			main.goal("Пробки выбило. Щиток в коридоре")
+			for f in _flicker:
+				f.light.visible = false
+			mirror_light.visible = false
+			main.player.set_flash(true)
+			Snd.sfx("metal_heavy", 2.0, 0.8)
+			objective = Vector3(2.9, 1.6, 0.92)
+			add_spot("fuse", Vector3(2.9, 0, 0.8), 1.6, "Открыть щиток", _fuses, "pull", {"dir": Vector2(-1, 0), "y": 1.6})
+		5:
+			main.goal("Какое сегодня число?")
+			objective = Vector3(0.0, 1.5, -0.92)
+			calendar.text = "1\nНОЯБРЯ"
+			add_spot("calendar", Vector3(0.0, 0, -0.8), 1.4, "Отрывать листки", _calendar_done, "rub", {"need": 4200.0, "y": 1.5, "keep": true, "step": _calendar_step})
+		6:
+			main.goal("Вернись в комнату")
+			objective = Vector3(0, 1.2, 2.0)
+			add_trigger("room", Rect2(-3.9, 1.3, 7.8, 4.0), _room_again)
+		7:
 			main.goal("Посмотри в глазок")
 			objective = Vector3(4.0, 1.58, 0)
-			add_spot("peep", Vector3(3.5, 0, 0), 1.0, "Посмотреть в глазок", _peephole)
-		5:
-			main.goal("Выйди во двор. Она ждёт")
+			add_spot("peep", Vector3(3.7, 0, 0), 1.2, "Прижаться к глазку", _peephole, "hold", {"need": 1.4, "y": 1.55})
+		75:
+			main.goal("Дверь закрыта на ключ. Где ключ?")
+			objective = null
+			_keys = 0
+			for k in HIDING.size():
+				var h = HIDING[k]
+				add_spot("h%d" % k, h[0], 1.35, h[1], _search.bind(k), h[2], {"y": h[3], "dir": h[4], "need": h[5]})
+		8:
+			main.goal("Уходи отсюда")
 			objective = Vector3(4.0, 1.2, 0)
-			add_spot("out", Vector3(3.5, 0, 0), 1.0, "Выйти", func(): main.start_chapter(3))
+			add_spot("out", Vector3(3.7, 0, 0), 1.2, "Открыть дверь. Тихо", _leave, "pull", {"dir": Vector2(-1, 0), "need": 1.6, "y": 1.1, "step": func(p): front_door.rotation.y = -p * 0.5})
+
+
+const HIDING := [
+	[Vector3(-2.7, 0, 4.4), "Приподнять подушку", "pull", 0.7, Vector2(0, -1), 1.2],
+	[Vector3(-1.6, 0, 4.6), "Перебрать книги", "rub", 0.9, Vector2(1, 0), 1500.0],
+	[Vector3(-1.7, 0, -3.7), "Выдвинуть ящик", "pull", 0.8, Vector2(0, 1), 1.2],
+	[Vector3(-0.75, 0, -1.8), "Заглянуть под стол", "hold", 0.5, Vector2(0, 1), 1.6],
+	[Vector3(3.1, 0, 2.1), "Обыскать пальто", "rub", 1.3, Vector2(1, 0), 1700.0],
+	[Vector3(2.9, 0, -3.2), "Опустить руку в ванну", "hold", 0.6, Vector2(0, 1), 2.4],
+]
+var _keys := 0
+
+
+func _search(k: int) -> void:
+	var g = main.gen
+	remove_spot("h%d" % k)
+	_keys += 1
+	Snd.sfx("pickup", -6.0, 0.8)
+	if _keys == 1:
+		main.thought("Пусто. Только волос. Длинный и красный.")
+	elif _keys == 2:
+		main.thought("Билет на автобус. Первое ноября, 01:58.")
+		Snd.sfx("knock", -6.0)
+		main.player.shake(0.2)
+	elif _keys == 3:
+		main.thought("Здесь чужой телефон. На заставке мы вдвоём.")
+		main.hud.phone("Лера", "Холодно. Ищи там, где мокро.")
+	elif k == 5 or _keys >= 5:
+		for h in HIDING.size():
+			remove_spot("h%d" % h)
+		Snd.sfx("sting_high", 2.0)
+		main.hud.fx.glitch = 0.7
+		main.player.shake(0.8)
+		await main.wait(0.6)
+		if g != main.gen: return
+		main.thought("Ключ. Его держала чья-то рука. И отпустила.")
+		await main.wait(2.0)
+		if g != main.gen: return
+		_to_step(8)
+	else:
+		main.thought("И здесь нет.")
+
+
+func _fuses() -> void:
+	var g = main.gen
+	remove_spot("fuse")
+	while not await main.levers("ВКЛЮЧИ СВЕТ", 2, func(): Snd.sfx("m_breath", 0.0, 1.5)):
+		if g != main.gen: return
+	if g != main.gen: return
+	for f in _flicker:
+		f.light.visible = true
+	mirror_light.visible = true
+	Snd.sfx("metal_heavy", 0.0, 1.2)
+	_to_step(5)
+
+
+func _phone_call() -> void:
+	var g = main.gen
+	remove_spot("phone")
+	_ring = -1.0
+	objective = null
+	main.cutscene()
+	await main.say("h_call", "Алло? Кто это?", 0.8)
+	if g != main.gen: return
+	Snd.sfx("m_breath", 0.0, 1.4)
+	await main.wait(1.6)
+	if g != main.gen: return
+	await main.say("r_call", "Не открывай ей. Что бы она ни говорила, не открывай.", 0.3)
+	if g != main.gen: return
+	Snd.sfx("click", 4.0, 0.6)
+	main.thought("Это был я. Я сам себе позвонил.")
+	await main.wait(2.4)
+	if g != main.gen: return
+	main.play_mode()
+	_to_step(3)
+
+
+func _calendar_step(p: float) -> void:
+	var day = 1 + int(p * 28.99)
+	var t = "%d\nНОЯБРЯ" % mini(day, 29)
+	if calendar.text != t:
+		calendar.text = t
+		Snd.sfx("pickup", -8.0, randf_range(1.2, 1.5))
+		Hap.tick()
+		if day == 9:
+			main.line("h_calendar", "Первое ноября. Второе. Третье. Почему они не кончаются?")
+
+
+func _calendar_done() -> void:
+	var g = main.gen
+	remove_spot("calendar")
+	objective = null
+	Snd.sfx("sting_low", 0.0)
+	await main.say("h_month", "Месяц. Меня не было целый месяц.", 0.4)
+	if g != main.gen: return
+	for l in scribbles:
+		l.visible = true
+	for f in _flicker:
+		f.light.light_color = Color(1.0, 0.16, 0.1)
+	tv_light.light_color = Color(1.0, 0.2, 0.15)
+	_to_step(6)
+
+
+func _room_again() -> void:
+	var g = main.gen
+	objective = null
+	Snd.sfx("sting_mid", 2.0)
+	main.hud.fx.glitch = 0.8
+	main.player.shake(0.5)
+	tv_screen.material_override = tv_mat
+	tv_light.light_energy = 2.0
+	await main.say("h_sameroom", "Я же только что отсюда вышел.", 0.3)
+	if g != main.gen: return
+	main.goal("Из шкафа кто-то говорит")
+	objective = Vector3(3.4, 1.2, 3.1)
+	add_spot("wardrobe", Vector3(3.2, 0, 3.1), 1.6, "Приоткрыть шкаф", _wardrobe, "pull", {"dir": Vector2(-1, 0), "need": 1.5, "y": 1.2, "step": func(p): wardrobe.rotation.y = -p * 1.4})
+
+
+func _wardrobe() -> void:
+	var g = main.gen
+	remove_spot("wardrobe")
+	objective = null
+	wardrobe.rotation.y = -1.5
+	main.cutscene()
+	var t = Node3D.new()
+	t.position = Vector3(3.55, 1.15, 3.05)
+	t.rotation.y = PI / 2
+	add_child(t)
+	tape_recorder(t)
+	main.player.cam_free = true
+	main.cam_move(Vector3(3.0, 1.45, 3.05), Vector3(3.55, 1.15, 3.05), 0.8)
+	main.tape(2, "Запись вторая. Она приходит, когда я голоден. Или я голоден, когда она приходит. Я уже не понимаю.")
+	await main.wait(8.6)
+	if g != main.gen: return
+	main.resume_player(Vector3(2.4, 0, 3.0), Vector3(0, 0, 0))
+	await main.wait(0.8)
+	if g != main.gen: return
+	_knock()
+
+
+func _leave() -> void:
+	var g = main.gen
+	remove_spot("out")
+	objective = null
+	main.cutscene()
+	front_door.rotation.y = -0.9
+	Snd.sfx("creak", 0.0, 0.7)
+	await main.wait(0.8)
+	if g != main.gen: return
+	await main.say("h_four", "Пятый этаж. Стоп. В нашем доме четыре этажа.", 0.8)
+	if g != main.gen: return
+	Snd.sfx("sting_low", 4.0)
+	Hap.heavy()
+	main.next_chapter()
 
 
 func _tv() -> void:
@@ -421,8 +659,10 @@ func _tv() -> void:
 	tv_screen.material_override = color_mat(Color(0.01, 0.012, 0.015), 0.05, 0.5)
 	tv_light.light_energy = 0.0
 	Snd.sfx("click", 6.0)
-	main.thought("Я же выключил.")
-	_set_step(2)
+	main.line("h_off", "Я же его выключил.")
+	await main.wait(2.2)
+	if g != main.gen: return
+	_to_step(2)
 
 
 func _fridge() -> void:
@@ -432,7 +672,7 @@ func _fridge() -> void:
 	main.state = "cutscene"
 	main.hud.set_mode("cutscene")
 	Snd.sfx("creak", 0.0, 1.3)
-	create_tween().tween_property(fridge_door, "rotation:y", 1.8, 0.7).set_trans(Tween.TRANS_SINE)
+	create_tween().tween_property(fridge_door, "rotation:y", 1.8, 0.5).set_trans(Tween.TRANS_SINE)
 	fridge_light.light_energy = 0.9
 	main.player.cam_free = true
 	main.player.torch.visible = false
@@ -463,12 +703,31 @@ func _fridge() -> void:
 	Snd.sfx("slam", -4.0)
 	main.player.torch.visible = true
 	main.resume_player(Vector3(-2.4, 0, -3.0), Vector3(-2.0, 0, -1.0))
-	_set_step(3)
+	_to_step(4)
+
+
+func _water() -> void:
+	remove_spot("sink")
+	Snd.sfx("step_water", 2.0, 0.8)
+	main.goal("Зеркало запотело")
+	add_spot("glass", Vector3(2.0, 0, -4.1), 1.6, "Стереть пар", _wiped, "rub", {"need": 2600.0, "y": 1.55, "keep": true, "step": func(p): fog_glass.albedo_color.a = 0.93 * (1.0 - p)})
+	var l = label3d("ПЯТОГО ЭТАЖА НЕТ", Vector3(2.0, 1.75, MIRROR_Z + 0.008), 0.0, 0.15, Color(0.5, 0.02, 0.02))
+	l.name = "writing"
+
+
+func _wiped() -> void:
+	var g = main.gen
+	remove_spot("glass")
+	objective = null
+	fog_glass.albedo_color.a = 0.0
+	await main.say("h_nofifth", "Кто это написал? Я живу один.", 0.4)
+	if g != main.gen: return
+	get_node("writing").queue_free()
+	_mirror()
 
 
 func _mirror() -> void:
 	var g = main.gen
-	remove_spot("sink")
 	objective = null
 	main.state = "cutscene"
 	main.hud.set_mode("cutscene")
@@ -538,7 +797,7 @@ func _mirror() -> void:
 	main.player.set_flash(true)
 	await main.wait(1.2)
 	if g != main.gen: return
-	_knock()
+	_to_step(45)
 
 
 func _knock() -> void:
@@ -553,7 +812,20 @@ func _knock() -> void:
 	await main.wait(0.6)
 	if g != main.gen: return
 	main.line("l_open", "Открой. Я принесла поесть.")
-	_set_step(4)
+	_to_step(7)
+
+
+var _banging := false
+
+func _bang(g: int) -> void:
+	_banging = true
+	while _banging and g == main.gen:
+		Snd.sfx("slam", 6.0, randf_range(0.8, 1.1))
+		main.player.shake(0.55)
+		var tw = create_tween()
+		tw.tween_property(front_door, "position:x", 3.98, 0.05)
+		tw.tween_property(front_door, "position:x", 4.07, 0.12)
+		await main.wait(randf_range(0.45, 0.9))
 
 
 func _peephole() -> void:
@@ -618,34 +890,40 @@ func _peephole() -> void:
 	main.hud.fade_to(0.0, 0.2)
 	main.player.torch.visible = true
 	main.line("l_open2", "Открой дверь!")
-	for i in 6:
-		Snd.sfx("slam", 6.0, randf_range(0.8, 1.1))
-		Snd.sfx("metal_heavy", 0.0)
-		main.player.shake(0.6)
-		var tw = create_tween()
-		tw.tween_property(front_door, "position:x", 3.98, 0.05)
-		tw.tween_property(front_door, "position:x", 4.07, 0.12)
-		await main.wait(0.34 + (i % 2) * 0.12)
+	_bang(g)
+	while not await main.gesture("hold", "ДЕРЖИ ДВЕРЬ", "не отпускай", 9.0, 5.0):
 		if g != main.gen: return
-	await main.wait(1.8)
+		_banging = false
+		await main.jumpscare("lera", 0.8)
+		if g != main.gen: return
+		main.player.cam_free = true
+		main.hud.fx.blood = 0.7
+		_bang(g)
+	_banging = false
+	if g != main.gen: return
+	await main.wait(1.2)
 	if g != main.gen: return
 	Snd.music("", 2.0)
-	main.line("l_yard", "Хорошо. Я подожду во дворе.")
+	main.line("l_yard", "Хорошо. Я подожду.")
 	await main.wait(3.4)
 	if g != main.gen: return
 	main.resume_player(Vector3(2.9, 0, 0), Vector3(4.0, 0, 0))
 	main.player.set_flash(true)
-	main.bars = true
-	main.player.hunger = 62.0
 	main.thought("Есть хочется так, что темнеет в глазах.")
-	main.hud.hint("Полоска ГОЛОД растёт. Держи «Я ЧЕЛОВЕК», чтобы успокоить его — позже, в бою", 5.0)
 	Snd.music("tension", 2.0)
-	_set_step(5)
+	_to_step(75)
 
 
 # ---------- кадр ----------
 
 func update(delta: float) -> void:
+	if _ring >= 0.0:
+		_ring -= delta
+		if _ring <= 0.0:
+			_ring = 2.6
+			for i in 2:
+				Snd.sfx3d("click", self, Vector3(-3.6, 0.9, 0.6), 12.0, 30.0, 2.4)
+			Hap.phone()
 	var p = main.player
 	if p == null or reflection == null:
 		return

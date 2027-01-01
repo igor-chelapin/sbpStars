@@ -18,6 +18,7 @@ var _act_t := 0.0
 var _total := 0.0
 var kill := false
 var cut := false
+var cp := 0
 
 
 func _ready() -> void:
@@ -34,6 +35,7 @@ func _ready() -> void:
 			"--nogod": god = false
 			"--kill": kill = true
 			"--cut": cut = true
+			"--cp": cp = int(kv[1])
 	if shots != "":
 		RenderingServer.render_loop_enabled = false   # нужен --fixed-fps
 
@@ -72,14 +74,35 @@ func _process(delta: float) -> void:
 		_shot(key)
 		if main.player:
 			print("[bot]   pos=%s hp=%.0f hunger=%.0f ghouls=%d %s" % [str(main.player.position.snapped(Vector3(0.1, 0.1, 0.1))), main.player.health, main.player.hunger, main.world.ghouls.size(), ("boss=%.0f %s" % [main.boss.hp, main.boss.state]) if main.boss and is_instance_valid(main.boss) else ""])
-	if _state_t > 240.0:
+	if _state_t > 420.0:
 		print("[bot] STUCK in ", key)
 		get_tree().quit(2)
 		return
+	if main.hud.note_text != "" and _act_t <= 0.0:
+		print("[bot] note: ", main.hud._note_title)
+		main.hud.note_text = ""
+	if not main.hud.forced.is_empty() and not main.hud.forced.get("done", false):
+		if main.hud.forced.left < main.hud.forced.time - 1.0:
+			print("[bot] gesture ", main.hud.forced.text)
+			main.hud.forced.spot.p = 1.5
+	if not main.hud.mini.is_empty() and _act_t <= 0.0:
+		_act_t = 1.0
+		print("[bot] mini ", main.hud.mini.title)
+		main.hud.mini["done"] = "yes"
+	if main.player and main.player.torch_dead:
+		main.player.charge(delta * 0.6)
+	_act_t -= delta
 	match main.state:
+		"geo":
+			if _state_t > 1.0:
+				main.on_button("geo_skip")
 		"menu":
 			if _state_t > 3.0:
-				if from == 1:
+				if cp > 0:
+					main.checkpoint = cp
+					main.start_chapter(from, true)
+				elif from == 1:
+					Save.visited = {}
 					main.on_button("new")
 				else:
 					main.start_chapter(from)
@@ -90,7 +113,7 @@ func _process(delta: float) -> void:
 				_state_t = 0.0
 		"choice":
 			if _state_t > 2.0:
-				main.on_button("eat" if eat else "human")
+				main.on_button("eat" if eat else ("sorry" if Save.tapes.size() >= 6 else "human"))
 		"credits":
 			if _state_t > 6.0:
 				print("[bot] FINISHED in %.0f s" % _total)
@@ -102,21 +125,24 @@ func _process(delta: float) -> void:
 func _play(delta: float) -> void:
 	var p = main.player
 	var w = main.world
-	if p == null or w == null:
+	if p == null or w == null or not main.hud.mini.is_empty():
 		return
 	p.god = god
+	if w.get("loops") != null and w.on_stairs and w.loops >= 1 and p.flash_on:
+		p.set_flash(false)
+	if main.filters and p.filter != 1:
+		p.next_filter()
 	if kill and _state_t > 3.0:
 		kill = false
 		p.god = false
 		p.iframe = 0.0
 		p.damage(500.0, p.position + Vector3(1, 0, 0))
 		return
-	_act_t -= delta
 	var spot = w.spot_near(p.position)
 	if not spot.is_empty() and _act_t <= 0.0:
 		_act_t = 1.0
-		print("[bot] use ", spot.id)
-		main.use()
+		print("[bot] use ", spot.id, " (", spot.kind, ")")
+		spot.p = 1.5
 		return
 	var goal = w.objective
 	var enemy = null
@@ -136,6 +162,8 @@ func _play(delta: float) -> void:
 			if p.hunger > 60.0:
 				p.power()
 			return
+	if goal == null and w.get("bot_goal") != null:
+		goal = w.bot_goal
 	if goal == null:
 		for s in w.spots:
 			goal = s.pos

@@ -7,6 +7,7 @@ const VARIANTS = {
 	"m_growl": 5, "m_hiss": 3, "m_roar": 4, "m_scream": 7, "m_sniff": 1, "metal_heavy": 3, "pickup": 2,
 	"slam": 4, "step_carpet": 4, "step_tile": 6, "step_water": 6, "sting_high": 6, "sting_low": 4,
 	"sting_mid": 3, "sting_mid2": 3, "stone": 2, "whoosh": 2,
+	"bell": 2,
 }
 
 var danger := 0.0
@@ -93,6 +94,22 @@ func sfx3d(sound: String, parent: Node, pos: Vector3, db := 0.0, dist := 30.0, p
 	p.play()
 
 
+func voice3d(id: String, parent: Node, pos: Vector3, db := 8.0, dist := 45.0) -> void:
+	var path = "res://assets/voice/%s.ogg" % id
+	if parent == null or not parent.is_inside_tree() or not ResourceLoader.exists(path):
+		return
+	var p = AudioStreamPlayer3D.new()
+	p.bus = "Voice"
+	p.stream = _stream(path)
+	p.volume_db = db
+	p.max_distance = dist
+	p.unit_size = 7.0
+	parent.add_child(p)
+	p.global_position = pos
+	p.finished.connect(p.queue_free)
+	p.play()
+
+
 func music(track: String, fade := 2.0) -> void:
 	if track == _current:
 		return
@@ -133,7 +150,11 @@ func rain(on: bool, db := -10.0) -> void:
 
 ## Проигрывает реплику и возвращает её длительность.
 func voice(id: String, db := 3.0) -> float:
-	var path = "res://assets/voice/%s.ogg" % id
+	var path = "res://private/voice/%s.ogg" % id
+	if not ResourceLoader.exists(path):
+		path = "res://assets/voice/%s.ogg" % id
+	if not ResourceLoader.exists(path):
+		return 2.5
 	var s = _stream(path)
 	_voice.stream = s
 	_voice.volume_db = db
@@ -154,3 +175,5 @@ func _process(delta: float) -> void:
 	if _beat <= 0.0:
 		_beat = lerpf(1.15, 0.42, clampf(danger, 0.0, 1.0))
 		sfx("heart", lerpf(-16.0, 2.0, clampf(danger, 0.0, 1.0)))
+		if danger > 0.3:
+			Hap.heart(clampf(danger, 0.0, 1.0))

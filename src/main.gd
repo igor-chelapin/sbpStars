@@ -3,22 +3,34 @@ extends Node
 
 const Hud = preload("res://src/hud.gd")
 const Player = preload("res://src/player.gd")
-const Yard = preload("res://src/levels/yard.gd")
-const Flat = preload("res://src/levels/flat.gd")
-const Stairs = preload("res://src/levels/stairs.gd")
-const Roof = preload("res://src/levels/roof.gd")
+const LEVELS = [
+	"yard", "flat", "tower", "store", "mannequins", "colors", "carousel", "belltower", "stairs", "roof",
+]
 
+# название, подзаголовок, место в Тамбове
 const CHAPTERS = [
-	["Глава 1 · Последний автобус", "Тамбов. Ноябрь. Два часа ночи."],
-	["Глава 2 · Это был сон", "Ты просыпаешься в своей квартире. Шея болит."],
-	["Глава 3 · Охота", "Охотники пришли за гулем. За тобой."],
-	["Глава 4 · Подъезд", "Не оглядывайся."],
-	["Глава 5 · Крыша", "Пятый этаж — последний. Выше только она."],
+	["Последний автобус", "Тамбов. Ноябрь. Два часа ночи.", "home"],
+	["Это был сон", "Ты просыпаешься в своей квартире. Шея болит.", "home"],
+	["Вышка", "Триста шестьдесят метров железа. И все они говорят о тебе.", "tower"],
+	["Голод", "Магазин закрыт. Но кто-то ходит между полками.", "ashan"],
+	["Манекены", "Они двигаются, когда ты не смотришь.", "rio"],
+	["Цвет", "Посвети иначе, и увидишь, как было на самом деле.", "akva"],
+	["Карусель", "Этот магазин закрыли много лет назад.", "karusel"],
+	["Звон", "Она не любит этот звук.", "bell"],
+	["Пятый этаж", "В твоём доме четыре этажа.", "home"],
+	["Крыша", "Выше только она.", "home"],
 ]
 
 const CREDITS = [
 	"#ТАМБОВСКИЙ ГУЛЬ",
-	"демо 0.2 · игра для своих",
+	"версия 0.3 · игра для своих",
+	"",
+	"#Тамбов",
+	"Дома и улицы: © участники OpenStreetMap (ODbL)",
+	"",
+	"#Голоса",
+	"Герой: голос автора, синтез Chatterbox Multilingual",
+	"Лера, объявления и люди: Silero TTS v5 (CC BY-NC)",
 	"",
 	"#Сделано из открытого",
 	"Движок: Godot Engine 4.8 (MIT)",
@@ -28,7 +40,6 @@ const CREDITS = [
 	"Звуки ужаса: Little Robot Sound Factory, CC-BY 3.0",
 	"Шаги: congusbongus, CC-BY 3.0",
 	"Звуки: Kenney, rubberduck, Ogrebane, psychhead_, Independent.nu (CC0)",
-	"Озвучка: Piper, голоса irina и dmitri",
 	"Музыка: написана для этой игры",
 	"Приёмы: gamedev-skills/awesome-gamedev-agent-skills (Apache-2.0)",
 	"Шрифты: Rubik Wet Paint, PT Serif, Russo One (OFL)",
@@ -36,6 +47,8 @@ const CREDITS = [
 	"#Спасибо за игру",
 	"Не ходи ночью один.",
 ]
+
+signal torch_revived
 
 var world
 var player
@@ -45,6 +58,18 @@ var state := "boot"
 var chapter := 0
 var gen := 0
 var combat := false
+var filters := false
+var can_throw := false
+var focus_spot := {}           # место перед игроком, с которым можно что-то сделать
+var checkpoint := 0            # откуда продолжать главу после смерти
+var map_place := ""
+var map_pick := 0
+var map_bounds := {}
+var geo_place := ""
+var geo_next := 0
+var _geo_t := 0.0
+var _geo_pulse := 0.0
+var _note_open := false
 var can_dodge := false
 var bars := false
 var torch_allowed := true
@@ -66,12 +91,17 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.setup(self)
+	map_bounds = JSON.parse_string(FileAccess.get_file_as_string("res://assets/maps/city.json"))
 	menu()
 	var args = OS.get_cmdline_user_args()
 	if "--bot" in args:
 		bot = load("res://tools/bot.gd").new()
 		bot.main = self
 		add_child(bot)
+	if "--probe" in args:
+		var pr = load("res://tools/probe.gd").new()
+		pr.main = self
+		add_child(pr)
 	if "--views" in args:
 		var views = load("res://tools/views.gd").new()
 		views.main = self
@@ -110,6 +140,13 @@ func _clear() -> void:
 	bars = false
 	torch_allowed = true
 	_kills_seen.clear()
+	filters = false
+	can_throw = false
+	focus_spot = {}
+	_note_open = false
+	hud.forced = {}
+	hud.note_text = ""
+	Geo.stop()
 	hud.reset()
 
 
@@ -147,7 +184,8 @@ func menu() -> void:
 	_clear()
 	state = "menu"
 	chapter = 0
-	var w = Yard.new()
+	checkpoint = 0
+	var w = load("res://src/levels/yard.gd").new()
 	w.mode = "menu"
 	_add_world(w)
 	menu_cam = Camera3D.new()
@@ -167,27 +205,57 @@ func menu() -> void:
 func _menu_buttons() -> void:
 	var m = hud.margins().x
 	var s = hud.screen()
-	hud.add_button("new", "НАЧАТЬ", Rect2(m + 36, s.y - 220, 300, 62), true)
-	hud.add_button("chapters", "ГЛАВЫ", Rect2(m + 36, s.y - 144, 300, 52))
-	hud.add_button("credits", "АВТОРЫ", Rect2(m + 36, s.y - 80, 300, 52))
+	var more = Save.chapter > 1
+	hud.add_button("go", "ПРОДОЛЖИТЬ" if more else "НАЧАТЬ", Rect2(m + 36, s.y - 232, 330, 62), true)
+	hud.add_button("chapters", "КАРТА ТАМБОВА", Rect2(m + 36, s.y - 156, 330, 52))
+	if more:
+		hud.add_button("new", "СНАЧАЛА", Rect2(m + 36, s.y - 90, 158, 48))
+		hud.add_button("credits", "АВТОРЫ", Rect2(m + 208, s.y - 90, 158, 48))
+	else:
+		hud.add_button("credits", "АВТОРЫ", Rect2(m + 36, s.y - 90, 330, 48))
 
 
 func _menu_camera() -> void:
-	var from = Vector3(-2.6 + sin(_menu_t * 0.13) * 0.5, 1.45 + sin(_menu_t * 0.21) * 0.06, 26.6 + cos(_menu_t * 0.1) * 0.4)
-	menu_cam.global_transform = Transform3D(Basis.looking_at(Vector3(-4.35, 1.3, 23.4) - from), from)
+	var c: Vector3 = world.cut
+	var from = c + Vector3(-1.5 + sin(_menu_t * 0.13) * 0.5, 1.45 + sin(_menu_t * 0.21) * 0.06, -33.2 + cos(_menu_t * 0.1) * 0.4)
+	menu_cam.global_transform = Transform3D(Basis.looking_at(c + Vector3(0.1, 1.75, -38.0) - from), from)
+
+
+## Карта города: главы слева, места справа.
+func open_map() -> void:
+	hud.set_mode("chapters")
+	if map_pick == 0:
+		map_pick = mini(Save.chapter, CHAPTERS.size())
+	map_place = CHAPTERS[map_pick - 1][2]
+	Geo.start()
+	var s = hud.screen()
+	var m = hud.margins().x
+	for i in CHAPTERS.size():
+		var open = i < Save.chapter
+		var t = "%d. %s" % [i + 1, CHAPTERS[i][0] if open else "???"]
+		hud.add_button("pick%d" % (i + 1), t, Rect2(m + 4, 64 + i * 43, s.x * 0.5 - m - 20, 38), i + 1 == map_pick)
+	hud.add_button("play", "ИГРАТЬ", Rect2(m + 4, s.y - 86, 200, 54), true)
+	hud.add_button("back", "НАЗАД", Rect2(m + 216, s.y - 86, 130, 54))
+	if Save.chapter < CHAPTERS.size():
+		hud.add_button("unlock", "ОТКРЫТЬ ВСЕ", Rect2(m + 358, s.y - 86, 190, 54))
 
 
 func on_button(id: String) -> void:
-	var s = hud.screen()
 	match id:
+		"go":
+			start_chapter(mini(Save.chapter, CHAPTERS.size()))
 		"new":
+			Save.new_game()
 			start_chapter(1)
 		"chapters":
-			hud.set_mode("chapters")
-			for i in CHAPTERS.size():
-				hud.add_button("ch%d" % (i + 1), CHAPTERS[i][0], Rect2(s.x * 0.5 - 260, 140 + i * 68, 520, 56), i == 4)
-			hud.add_button("back", "НАЗАД", Rect2(s.x * 0.5 - 120, 140 + 5 * 68 + 8, 240, 48))
+			open_map()
+		"play":
+			start_chapter(map_pick)
+		"unlock":
+			Save.reach(CHAPTERS.size())
+			open_map()
 		"back":
+			Geo.stop()
 			hud.set_mode("menu")
 			_menu_buttons()
 		"credits":
@@ -197,15 +265,28 @@ func on_button(id: String) -> void:
 			menu()
 		"resume":
 			resume()
+		"haptics":
+			Save.haptics = not Save.haptics
+			Save.store()
+			Hap.heavy()
+			get_tree().paused = false
+			pause()
 		"retry":
 			start_chapter(chapter, true)
-		"eat":
-			ending(true)
-		"human":
-			ending(false)
+		"geo_skip":
+			Save.visited["c%d" % geo_next] = "skip"
+			Save.store()
+			start_chapter(geo_next)
+		"geo_back":
+			menu()
+		"eat", "human", "sorry":
+			ending(id)
 		_:
-			if id.begins_with("ch"):
-				start_chapter(int(id.substr(2)))
+			if id.begins_with("pick"):
+				var n = int(id.substr(4))
+				if n <= Save.chapter:
+					map_pick = n
+				open_map()
 
 
 func pause() -> void:
@@ -216,6 +297,7 @@ func pause() -> void:
 	hud.set_mode("pause")
 	hud.add_button("resume", "ПРОДОЛЖИТЬ", Rect2(s.x * 0.5 - 170, 240, 340, 62), true)
 	hud.add_button("menu", "В МЕНЮ", Rect2(s.x * 0.5 - 170, 320, 340, 56))
+	hud.add_button("haptics", "ВИБРАЦИЯ: " + ("ВКЛ" if Save.haptics else "ВЫКЛ"), Rect2(s.x * 0.5 - 170, 394, 340, 48))
 
 
 func resume() -> void:
@@ -225,7 +307,55 @@ func resume() -> void:
 
 # ---------- главы ----------
 
+## Глава ждёт игрока на настоящем месте.
+func _geo_gate(n: int) -> bool:
+	if Save.visited.has("c%d" % n) or Geo.places.is_empty():
+		return false
+	_clear()
+	state = "geo"
+	geo_next = n
+	geo_place = CHAPTERS[n - 1][2]
+	_geo_t = 0.0
+	Geo.start()
+	hud.set_mode("geo")
+	var m = hud.margins().x
+	var s = hud.screen()
+	hud.add_button("geo_skip", "Я НЕ МОГУ ПРИЙТИ", Rect2(m + 6, s.y - 96, 300, 54))
+	hud.add_button("geo_back", "В МЕНЮ", Rect2(m + 320, s.y - 96, 170, 54))
+	hud.fx.fade = 0.0
+	Snd.music("lera", 2.0)
+	return true
+
+
+func _geo_step(delta: float) -> void:
+	var d = Geo.distance(geo_place)
+	if d == INF:
+		return
+	if Geo.here(geo_place):
+		_geo_t += delta
+		if _geo_t > 2.0:
+			Save.visited["c%d" % geo_next] = "real"
+			Save.store()
+			Hap.scare()
+			Snd.sfx("sting_low", 2.0)
+			start_chapter(geo_next)
+		return
+	_geo_t = 0.0
+	_geo_pulse -= delta
+	if _geo_pulse <= 0.0 and d < 3000.0:
+		var k = clampf(1.0 - d / 1500.0, 0.0, 1.0)
+		_geo_pulse = lerpf(4.0, 0.7, k)
+		Hap.heart(k)
+		if d < 1500.0:
+			Snd.sfx("heart", lerpf(-18.0, 0.0, k))
+
+
 func start_chapter(n: int, retry := false) -> void:
+	if not retry:
+		checkpoint = 0
+		Save.reach(n)
+		if _geo_gate(n):
+			return
 	_clear()
 	var g = gen
 	chapter = n
@@ -234,106 +364,56 @@ func start_chapter(n: int, retry := false) -> void:
 	hud.fx.fade = 1.0
 	Snd.music("", 0.8)
 	Snd.rain(false)
+	hud.card("Глава %d · %s" % [n, CHAPTERS[n - 1][0]], CHAPTERS[n - 1][1], 3.6 if not retry else 1.6)
 	# чёрный экран успевает нарисоваться до тяжёлой сборки уровня
-	hud.card(CHAPTERS[n - 1][0], CHAPTERS[n - 1][1], 3.4 if not retry else 1.4)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if g != gen:
 		return
-	match n:
-		1:
-			var w = Yard.new()
-			w.mode = "walk"
-			_add_world(w)
-		2:
-			_add_world(Flat.new())
-		3:
-			var w = Yard.new()
-			w.mode = "hunt"
-			_add_world(w)
-		4:
-			_add_world(Stairs.new())
-		5:
-			_add_world(Roof.new())
+	if not ResourceLoader.exists("res://src/levels/%s.gd" % LEVELS[n - 1]):
+		hud.card("ПРОДОЛЖЕНИЕ СЛЕДУЕТ", "Эта глава ещё делается.", 4.0)
+		await wait(4.5)
+		if g == gen:
+			menu()
+		return
+	_add_world(load("res://src/levels/%s.gd" % LEVELS[n - 1]).new())
 	_add_player()
 	_apply_quality()
 	if n == 1 and not retry:
 		Snd.voice("n_intro")
-	await wait(3.0 if not retry else 1.0)
+	await wait(3.2 if not retry else 1.2)
 	if g != gen:
 		return
-	match n:
-		1: _chapter1()
-		2: _chapter2()
-		3: _chapter3()
-		4: _chapter4()
-		5: _chapter5(retry)
+	world.begin(retry)
 
 
-func _play_mode() -> void:
+## Глава пройдена: дальше следующая.
+func next_chapter() -> void:
+	var g = gen
+	state = "cutscene"
+	hud.set_mode("cutscene")
+	hud.fade_to(1.0, 1.0)
+	Snd.music("", 1.5)
+	await wait(1.4)
+	if g == gen:
+		start_chapter(chapter + 1)
+
+
+func play_mode() -> void:
 	state = "play"
 	hud.set_mode("play")
 
 
-func _chapter1() -> void:
-	Snd.music("tension", 4.0)
-	Snd.rain(true, -12.0)
-	Snd.ambience("amb_belly", -20.0)
-	_play_mode()
-	hud.fade_to(0.0, 2.0)
-	goal("Дойди до подъезда № 3")
-	hud.hint("Левый палец — идти (до упора — бег). Правый — смотреть.", 7.0)
-	line("h_bus", "Автобус ушёл. Пешком шёл.")
+func cutscene() -> void:
+	state = "cutscene"
+	hud.set_mode("cutscene")
 
 
-func _chapter2() -> void:
-	Snd.ambience("amb_belly", -16.0)
-	Snd.rain(true, -24.0)
-	world.begin()
-
-
-func _chapter3() -> void:
-	combat = true
-	can_dodge = true
-	bars = true
-	player.hunger = 45.0
-	Snd.music("fight", 2.0)
-	Snd.rain(true, -11.0)
-	_play_mode()
-	hud.fade_to(0.0, 1.2)
-	world._update_goal()
-	hud.hint("РЫВОК — уйти в момент замаха, потом БЕЙ", 7.0)
-	thought("Она ждёт. Но сначала — они.")
-
-
-func _chapter4() -> void:
-	can_dodge = true
-	bars = true
-	player.hunger = 55.0
-	player.walk_speed = 4.0
-	player.sprint_speed = 5.8
-	Snd.music("chase", 0.5)
-	Snd.ambience("amb_hell", -16.0)
-	world.begin()
-	_play_mode()
-	hud.fade_to(0.0, 0.8)
-	goal("БЕГИ НА КРЫШУ")
-	hud.hint("Тяни стик до упора — бег", 4.0)
-	player.yaw = -PI / 2
-	line("h_run", "Бежать. Наверх. Быстрее!")
-	player.shake(0.6)
-
-
-func _chapter5(retry: bool) -> void:
-	combat = true
-	can_dodge = true
-	bars = true
-	player.hunger = 50.0
-	Snd.music("fight", 1.5)
-	Snd.rain(true, -7.0)
-	world.begin(retry)
-	if retry:
-		hud.fade_to(0.0, 0.8)
+## Запомнить место: после смерти начнём отсюда.
+func save_point(n: int) -> void:
+	if n > checkpoint:
+		checkpoint = n
+		hud.hint("Запомнил", 1.5)
 
 
 # ---------- помощники для сценариев ----------
@@ -346,13 +426,110 @@ func thought(text: String) -> void:
 	hud.thought(text, 3.6)
 
 
+## Реплика и ожидание, пока она договорит.
+func say(id: String, text: String, gap := 0.5) -> void:
+	await wait(line(id, text) + gap)
+
+
+## Найденная запись с собственным голосом.
+func tape(n: int, text: String) -> void:
+	Save.tapes["t%d" % n] = true
+	Save.store()
+	Snd.sfx("click", 4.0, 0.7)
+	Hap.tap()
+	line("r_%d" % n if n < 9 else "r_call", text)
+	hud.hint("Запись %d из 8" % n, 4.0)
+
+
+## Записка во весь экран: закрывается касанием.
+func note(title: String, text: String) -> void:
+	var g = gen
+	var was = state
+	cutscene()
+	Snd.sfx("pickup", -2.0, 0.7)
+	hud.show_note(title, text)
+	while hud.note_text != "" and g == gen:
+		await get_tree().process_frame
+	if g == gen and was == "play":
+		play_mode()
+
+
+## Жест посреди сцены. Возвращает, успел ли игрок.
+func gesture(kind: String, text: String, label: String, seconds: float, need: float, opts := {}) -> bool:
+	var g = gen
+	var spot = {"id": "forced", "pos": Vector3.ZERO, "y": 0.0, "kind": kind, "label": label, "p": 0.0, "need": need, "forced": true,
+		"step": opts.get("step", Callable()), "dir": opts.get("dir", Vector2(1, 0)), "target": randf_range(0.15, 0.85), "keep": opts.get("keep", false)}
+	hud.gest = {}
+	hud.forced = {"spot": spot, "time": seconds, "left": seconds, "text": text}
+	while g == gen and not hud.forced.is_empty() and not hud.forced.get("done", false):
+		await get_tree().process_frame
+	if g != gen:
+		return false
+	var ok = not hud.forced.get("fail", false)
+	hud.forced = {}
+	return ok
+
+
+## Кодовый замок. Вернёт true, если код верный.
+func keypad(title: String, code: String, wrong := Callable()) -> bool:
+	return await _mini({"kind": "code", "title": title, "code": code, "typed": ""}, wrong)
+
+
+## Повторить порядок рычагов (раундов: rounds).
+func levers(title: String, rounds := 2, wrong := Callable()) -> bool:
+	return await _mini({"kind": "simon", "title": title, "seq": [], "at": 0, "round": 0, "rounds": rounds, "show": 0.0}, wrong)
+
+
+func _mini(m: Dictionary, wrong: Callable) -> bool:
+	var g = gen
+	if wrong.is_valid():
+		m["wrong"] = wrong
+	hud._release_all()
+	hud.mini = m
+	if m.kind == "simon":
+		hud._simon_next()
+	while g == gen and not hud.mini.is_empty() and not hud.mini.has("done"):
+		if state == "dead":
+			hud.mini = {}
+			return false
+		await get_tree().process_frame
+	if g != gen:
+		return false
+	var ok = hud.mini.get("done", "no") == "yes"
+	hud.mini = {}
+	return ok
+
+
+func finish_spot(s: Dictionary) -> void:
+	s.p = 0.0
+	focus_spot = {}
+	s.cb.call()
+
+
+func _find_focus() -> void:
+	if not hud.gest.is_empty():
+		return
+	focus_spot = {}
+	if state != "play" or player == null or world == null:
+		return
+	var best = INF
+	for s in world.spots:
+		if not s.on:
+			continue
+		var v = Vector3(s.pos.x - player.position.x, 0, s.pos.z - player.position.z)
+		var d = v.length()
+		if d < s.r and d < best and (d < 0.7 or player.dir().dot(v / d) > 0.25):
+			best = d
+			focus_spot = s
+
+
 func line(id: String, text: String) -> float:
 	var length = Snd.voice(id)
 	var who = ""
 	if id.begins_with("l_"):
 		who = "Лера"
 		var l = null
-		if boss != null and is_instance_valid(boss):
+		if boss != null and is_instance_valid(boss) and boss.has_method("talk"):
 			l = boss
 		elif world != null and "lera" in world and world.lera != null and is_instance_valid(world.lera):
 			l = world.lera
@@ -362,6 +539,12 @@ func line(id: String, text: String) -> float:
 			world.visitor.talk(length)
 	elif id.begins_with("h_"):
 		who = "Ты"
+	elif id.begins_with("r_"):
+		who = "Запись"
+	elif id.begins_with("a_"):
+		who = "Громкоговоритель"
+	elif id.begins_with("v_"):
+		who = "Люди с фонарями"
 	hud.subtitle(who, text, length + 0.9)
 	return length
 
@@ -406,15 +589,7 @@ func resume_player(pos: Vector3, look: Vector3) -> void:
 		_cam_tween.kill()
 	player.teleport(pos, atan2(-d.x, -d.z))
 	hud.fx.vignette = 1.0
-	_play_mode()
-
-
-func use() -> void:
-	if state != "play" or player == null:
-		return
-	var s = world.spot_near(player.position)
-	if not s.is_empty():
-		s.cb.call()
+	play_mode()
 
 
 ## Страшная морда прямо перед лицом.
@@ -466,51 +641,45 @@ func jumpscare(kind := "hunter", hold := 0.65) -> void:
 	hud.fx.glitch = 0.7
 
 
-## Фонарик гаснет, а когда загорается — кто-то стоит вплотную.
-func blackout() -> void:
+## Фонарь гаснет. Потряс телефон, он загорелся, а перед тобой лицо.
+func blackout(then := "h_showed", text := "Показалось. Просто показалось.") -> void:
 	var g = gen
 	Snd.music("", 0.5)
 	for i in 4:
 		player.torch.visible = i % 2 == 1
 		Snd.sfx("click", 0.0)
 		await wait(0.09 + i * 0.05)
-		if g != gen:
-			return
-	player.torch.visible = false
-	var saved: Array = []
-	for l in world.lamps:
-		saved.append(l.light.visible)
-		l.light.visible = false
-	hud.fx.fade = 0.35
-	Snd.sfx("heart", 4.0)
-	await wait(0.8)
-	if g != gen:
-		return
-	Snd.sfx("heart", 6.0)
-	Snd.sfx("m_breath", 4.0)
-	await wait(1.0)
-	if g != gen:
-		return
-	hud.fx.fade = 0.0
-	state = "cutscene"
-	hud.set_mode("cutscene")
+		if g != gen: return
+	player.kill_torch()
+	line("h_torch", "Ну давай же. Только не сейчас.")
+	if "lamps" in world:
+		for l in world.lamps:
+			l.light.visible = false
+	Snd.danger = 0.5
+	await torch_revived
+	if g != gen: return
+	cutscene()
 	await jumpscare("hunter", 0.75)
-	if g != gen:
-		return
+	if g != gen: return
 	hud.fx.fade = 1.0
 	await wait(0.7)
-	if g != gen:
-		return
-	for i in world.lamps.size():
-		world.lamps[i].light.visible = saved[i]
+	if g != gen: return
+	if "lamps" in world:
+		for l in world.lamps:
+			l.light.visible = true
 	player.torch.visible = true
 	hud.fade_to(0.0, 0.6)
-	_play_mode()
+	play_mode()
 	Snd.music("tension", 3.0)
-	line("h_showed", "Показалось. Просто показалось.")
+	line(then, text)
 
 
 # ---------- конец первой главы ----------
+
+## Точка сцены у подъезда: старые координаты двора переводим к настоящему подъезду.
+func at(x: float, y: float, z: float) -> Vector3:
+	return world.cut + Vector3(x, y, z)
+
 
 func meet_cutscene() -> void:
 	var g = gen
@@ -521,9 +690,9 @@ func meet_cutscene() -> void:
 	var lera = world.lera
 	player.cam_free = true
 	player.set_flash(false)
-	var lamp: OmniLight3D = world.omni(Vector3(2.4, 2.1, -37.0), Color(1.0, 0.8, 0.7), 0.0, 4.5)
+	var lamp: OmniLight3D = world.omni(at(2.4, 2.1, -37.0), Color(1.0, 0.8, 0.7), 0.0, 4.5)
 	create_tween().tween_property(lamp, "light_energy", 0.9, 1.5)
-	await cam_move(Vector3(2.35, 1.2, -36.75), Vector3(2.82, 0.86, -38.1), 2.4)
+	await cam_move(at(2.35, 1.2, -36.75), at(2.82, 0.86, -38.1), 2.4)
 	if g != gen: return
 	lera.mood("MTH_Fun", 0.8)
 	line("l_sleep", "Ты тоже не спишь?")
@@ -533,31 +702,31 @@ func meet_cutscene() -> void:
 	await wait(1.8)
 	if g != gen: return
 	lera.play("Sitting_Talking", 0.4)
-	var d = line("l_floor", "Пятый этаж. Ты каждое утро проходишь мимо и не смотришь на меня.")
+	var d = line("l_floor", "Я живу на пятом этаже. Ты каждое утро проходишь мимо и не смотришь на меня.")
 	await wait(d + 0.6)
 	if g != gen: return
 	lera.play("Sitting_Exit", 0.3)
 	Snd.sfx("creak", -6.0, 1.4)
-	cam_move(Vector3(2.25, 1.55, -35.8), Vector3(2.85, 1.4, -37.6), 1.4)
+	cam_move(at(2.25, 1.55, -35.8), at(2.85, 1.4, -37.6), 1.4)
 	await wait(1.15)
 	if g != gen: return
 	lera.play("Walk", 0.3, 0.75)
-	create_tween().tween_property(lera, "position", Vector3(2.4, 0, -36.85), 1.5)
-	lera.face(Vector3(2.25, 0, -35.8))
+	create_tween().tween_property(lera, "position", at(2.4, 0, -36.85), 1.5)
+	lera.face(at(2.25, 0, -35.8))
 	await wait(1.5)
 	if g != gen: return
 	lera.play("Idle", 0.35)
 	lera.mood("BRW_Fun", 0.8)
-	cam_move(Vector3(2.28, 1.52, -35.95), Vector3(2.4, 1.46, -36.85), 0.8)
+	cam_move(at(2.28, 1.52, -35.95), at(2.4, 1.46, -36.85), 0.8)
 	d = line("l_look", "А сегодня посмотрел.")
 	await wait(d + 0.8)
 	if g != gen: return
 	d = line("l_cold", "Бедный. Замёрз, наверное. Постой со мной.")
-	create_tween().tween_property(lera, "position", Vector3(2.35, 0, -36.5), d)
+	create_tween().tween_property(lera, "position", at(2.35, 0, -36.5), d)
 	await wait(d + 0.5)
 	if g != gen: return
 	Snd.music("", 2.5)
-	cam_move(Vector3(2.33, 1.47, -36.14), Vector3(2.35, 1.45, -36.5), 2.6)
+	cam_move(at(2.33, 1.47, -36.14), at(2.35, 1.45, -36.5), 2.6)
 	lera.mood("ALL_Joy", 0.9)   # закрывает глаза, вдыхает
 	d = line("l_smell", "Как же ты пахнешь.")
 	Snd.sfx("m_sniff", 2.0, 1.3)
@@ -585,18 +754,19 @@ func meet_cutscene() -> void:
 	Snd.sfx("bonecrack", 8.0, 0.8)
 	Snd.sfx("flesh", 4.0, 0.6)
 	player.shake(0.6)
-	cam_move(Vector3(2.25, 1.5, -35.6), Vector3(2.35, 1.45, -36.5), 0.5)
+	cam_move(at(2.25, 1.5, -35.6), at(2.35, 1.45, -36.5), 0.5)
 	await wait(1.0)
 	if g != gen: return
 	d = line("l_hurt", "Не бойся. Больно только сначала.")
-	cam_move(Vector3(2.3, 1.46, -35.85), Vector3(2.35, 1.46, -36.5), d)
+	cam_move(at(2.3, 1.46, -35.85), at(2.35, 1.46, -36.5), d)
 	await wait(d + 0.4)
 	if g != gen: return
 	# бросок
+	gesture("tap", "ВЫРВИСЬ", "отталкивай её", 2.4, 40.0)
 	for i in 4:
 		arms.strike(i, player.cam.global_position + Vector3(randf_range(-0.4, 0.4), randf_range(-0.4, 0.2), 0.3), 0.6)
 	lera.mood("MTH_A", 0.5)
-	create_tween().tween_property(lera, "position", Vector3(2.34, 0.02, -36.12), 0.14)
+	create_tween().tween_property(lera, "position", at(2.34, 0.02, -36.12), 0.14)
 	Snd.sfx("m_scream", 9.0, 1.15)
 	Snd.sfx("whoosh", 8.0)
 	await wait(0.22)
@@ -607,7 +777,7 @@ func meet_cutscene() -> void:
 	player.shake(1.0)
 	hud.fx.blood = 1.0
 	hud.fx.glitch = 1.0
-	cam_move(Vector3(2.15, 0.9, -35.6), Vector3(2.5, 1.9, -36.5), 0.35)
+	cam_move(at(2.15, 0.9, -35.6), at(2.5, 1.9, -36.5), 0.35)
 	await wait(0.4)
 	if g != gen: return
 	hud.fx.blood = 1.0
@@ -615,7 +785,7 @@ func meet_cutscene() -> void:
 	Snd.sfx("slam", 6.0, 0.6)
 	await wait(1.8)
 	if g != gen: return
-	start_chapter(2)
+	next_chapter()
 
 
 # ---------- бой, смерть, финал ----------
@@ -668,16 +838,21 @@ func boss_defeated() -> void:
 	var s = hud.screen()
 	hud.add_button("eat", "СЪЕСТЬ ЕЁ", Rect2(s.x * 0.5 - 430, s.y - 150, 380, 74), true)
 	hud.add_button("human", "ОСТАТЬСЯ ЧЕЛОВЕКОМ", Rect2(s.x * 0.5 + 50, s.y - 150, 380, 74))
+	if Save.tapes.size() >= 6:
+		hud.add_button("sorry", "ПОПРОСИТЬ ПРОЩЕНИЯ", Rect2(s.x * 0.5 - 190, s.y - 244, 380, 74), true)
 	Snd.danger = 0.35
 
 
-func ending(eat: bool) -> void:
+func ending(kind: String) -> void:
 	var g = gen
 	state = "ending"
 	hud.set_mode("none")
 	Snd.danger = 0.0
+	Save.ending = kind
+	Save.store()
 	var l = boss
-	if eat:
+	var found = "Утром в новостях скажут: пропавших стало на %d больше." % Save.kills if Save.kills > 0 else "В ту ночь никто больше не пропал."
+	if kind == "eat":
 		player.humanity = 0.0
 		cam_move(l.position + Vector3(0, 0.95, 0) + l.forward() * 0.35, l.position + Vector3(0, 0.85, 0), 0.45)
 		await wait(0.45)
@@ -685,6 +860,7 @@ func ending(eat: bool) -> void:
 		Snd.sfx("flesh", 10.0)
 		Snd.sfx("bonecrack", 9.0)
 		Snd.sfx("m_roar", 8.0, 0.65)
+		Hap.scare()
 		hud.fx.blood = 1.0
 		hud.fx.glitch = 1.0
 		hud.fx.hunger = 1.0
@@ -692,36 +868,61 @@ func ending(eat: bool) -> void:
 		await wait(1.6)
 		if g != gen: return
 		Snd.music("ending", 1.0)
-		hud.card("КОНЦОВКА: ГОЛОДНЫЙ", "Ты больше не голоден. И больше не человек. Утром кто-то на первом этаже спросит: ты тоже не спишь?", 8.0)
-		await wait(8.5)
-	else:
-		var d = line("h_no", "Нет. Я не буду.")
-		await wait(d + 0.6)
+		hud.card("КОНЦОВКА: КРУГ ДВЕНАДЦАТЫЙ", "Ты больше не голоден. И снова ничего не помнишь. Последний автобус уходит в два часа ночи. " + found, 9.0)
+		await wait(9.5)
+	elif kind == "human":
+		await say("h_no", "Нет. Я не буду.", 0.6)
 		if g != gen: return
 		l.mood("ALL_Surprised", 0.7)
 		l.red_eyes(false)
 		await cam_move(player.cam.global_position + Vector3(0, 0.4, 0), l.position + Vector3(0, 2.5, -6), 2.4)
 		if g != gen: return
-		d = line("h_human", "Я человек. Я человек. Я человек.")
-		Snd.music("ending", 2.0)
-		Snd.rain(false)
-		world.env.ambient_light_color = Color(0.9, 0.62, 0.45)
-		create_tween().tween_property(world.env, "ambient_light_energy", 1.4, 3.5)
-		create_tween().tween_property(world.env, "fog_light_color", Color(0.45, 0.25, 0.18), 3.5)
-		await wait(d + 1.2)
+		_dawn()
+		await say("h_human", "Я человек. Я человек. Я человек.", 1.2)
 		if g != gen: return
 		hud.fade_to(1.0, 2.0)
 		await wait(2.2)
 		if g != gen: return
-		hud.card("КОНЦОВКА: ЧЕЛОВЕК", "Рассвет. Ты впервые за ночь сам выбрал, кем быть. Но в окне на пятом этаже всё ещё горит свет.", 8.0)
-		await wait(8.5)
+		hud.card("КОНЦОВКА: ЧЕЛОВЕК", "Рассвет. Ты сам выбрал, кем быть. Но правду ты так и не сказал, и в окне, которого нет, горит свет. " + found, 9.0)
+		await wait(9.5)
+	else:
+		await say("h_sorry", "Прости меня, Лера. Это я виноват.", 0.8)
+		if g != gen: return
+		l.red_eyes(false)
+		l.calm()
+		l.mood("ALL_Joy", 0.5)
+		create_tween().tween_property(l.arms, "grow", 0.0, 1.0)
+		await say("l_forgive", "Наконец-то ты вспомнил, как меня зовут.", 1.0)
+		if g != gen: return
+		_dawn()
+		await cam_move(player.cam.global_position + Vector3(0, 0.5, 0), l.position + Vector3(0, 3.0, -8), 3.5)
+		if g != gen: return
+		l.visible = false
+		Hap.phone()
+		await say("v_found", "Нашёл! Он здесь! Он живой!", 1.5)
+		if g != gen: return
+		hud.fade_to(1.0, 2.0)
+		await wait(2.2)
+		if g != gen: return
+		hud.card("КОНЦОВКА: ПРАВДА", "Тебя нашли на крыше. Одного. Врач спросит, помнишь ли ты, что было первого ноября. Ты скажешь: да. " + found, 10.0)
+		await wait(10.5)
 	if g != gen: return
-	Snd.sfx("sting_high", 4.0)
-	Snd.sfx("m_scream", 2.0, 1.2)
-	await wait(0.2)
+	if kind != "sorry":
+		Snd.sfx("sting_high", 4.0)
+		Snd.sfx("m_scream", 2.0, 1.2)
+		Hap.scare()
+	await wait(0.4)
 	if g != gen: return
 	state = "credits"
 	hud.set_mode("credits")
+
+
+func _dawn() -> void:
+	Snd.music("ending", 2.0)
+	Snd.rain(false)
+	world.env.ambient_light_color = Color(0.9, 0.62, 0.45)
+	create_tween().tween_property(world.env, "ambient_light_energy", 2.4, 3.5)
+	create_tween().tween_property(world.env, "fog_light_color", Color(0.45, 0.25, 0.18), 3.5)
 
 
 func die() -> void:
@@ -753,6 +954,10 @@ func die() -> void:
 func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
+	if state == "geo":
+		_geo_step(delta)
+		return
+	_find_focus()
 	_tune_quality(delta)
 	if state == "menu" or (state == "credits" and menu_cam != null):
 		_menu_t += delta
@@ -770,6 +975,7 @@ func _process(delta: float) -> void:
 				danger = maxf(danger, gh.awareness())
 				if gh.state == "dead" and not _kills_seen.has(gh.get_instance_id()):
 					_kills_seen[gh.get_instance_id()] = true
+					Save.kills += 1
 					player.hunger = minf(100.0, player.hunger + 7.0)
 					player.health = minf(100.0, player.health + 8.0)
 		if boss != null and is_instance_valid(boss):

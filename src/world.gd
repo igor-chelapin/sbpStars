@@ -367,7 +367,7 @@ func add_wall(x0: float, z0: float, x1: float, z1: float, sight := true) -> Rect
 	walls.append(r)
 	for c in _cells(r):
 		if not _grid.has(c):
-			_grid[c] = [[], [], []]
+			_grid[c] = [[], [], [], []]
 		_grid[c][0].append(r)
 		if sight:
 			_grid[c][1].append(r)
@@ -382,18 +382,24 @@ func drop_wall(r: Rect2) -> void:
 			_grid[c][0].erase(r)
 			_grid[c][1].erase(r)
 	if astar:
-		_mark(r, false)
+		# освобождаем только то, что не занято соседними стенами
+		var a = Vector2i(((r.position - Vector2(0.5, 0.5) - bounds.position) / cell).floor()).max(Vector2i.ZERO)
+		var b = Vector2i(((r.end + Vector2(0.5, 0.5) - bounds.position) / cell).floor()).min(astar.region.size - Vector2i.ONE)
+		for ix in range(a.x, b.x + 1):
+			for iz in range(a.y, b.y + 1):
+				var q = astar.offset + Vector2(ix, iz) * cell
+				astar.set_point_solid(Vector2i(ix, iz), blocked(q.x, q.y, 0.4))
 
 
-func add_poly(pts: PackedVector2Array) -> void:
+func add_poly(pts: PackedVector2Array, sight := true) -> void:
 	polys.append(pts)
 	var r = Rect2(pts[0], Vector2.ZERO)
 	for p in pts:
 		r = r.expand(p)
 	for c in _cells(r):
 		if not _grid.has(c):
-			_grid[c] = [[], [], []]
-		_grid[c][2].append(pts)
+			_grid[c] = [[], [], [], []]
+		_grid[c][2 if sight else 3].append(pts)
 
 
 static func poly_hit(pts: PackedVector2Array, p: Vector2, r: float) -> bool:
@@ -418,7 +424,42 @@ func blocked(x: float, z: float, r: float) -> bool:
 	for p in g[2]:
 		if poly_hit(p, Vector2(x, z), r):
 			return true
+	for p in g[3]:
+		if poly_hit(p, Vector2(x, z), r):
+			return true
 	return false
+
+
+func _push(p: Vector2, r: float) -> Vector2:
+	var g = _grid.get(Vector2i(floori(p.x / HC), floori(p.y / HC)))
+	if g == null:
+		return p
+	for w in g[0]:
+		var b: Rect2 = w.grow(r)
+		if p.x > b.position.x and p.x < b.end.x and p.y > b.position.y and p.y < b.end.y:
+			var l = p.x - b.position.x
+			var t = p.y - b.position.y
+			var rr = b.end.x - p.x
+			var d = b.end.y - p.y
+			var m = minf(minf(l, rr), minf(t, d))
+			if m == l: p.x = b.position.x
+			elif m == rr: p.x = b.end.x
+			elif m == t: p.y = b.position.y
+			else: p.y = b.end.y
+	for list in [g[2], g[3]]:
+		for pts in list:
+			var best = INF
+			var c = p
+			var n = pts.size()
+			for i in n:
+				var q = Geometry2D.get_closest_point_to_segment(p, pts[i], pts[(i + 1) % n])
+				var d = q.distance_squared_to(p)
+				if d < best:
+					best = d
+					c = q
+			if best < r * r and not Geometry2D.is_point_in_polygon(p, pts):
+				p = c + (p - c).normalized() * r
+	return p
 
 
 ## Движение со скольжением вдоль стен.
@@ -430,17 +471,14 @@ func slide(pos: Vector3, d: Vector3, r: float) -> Vector3:
 			pos.x += s.x
 			pos.z += s.z
 			continue
-		# пробуем обойти под углом: нужно для домов, стоящих не по осям
-		var done = false
-		for a in [0.5, -0.5, 1.0, -1.0, 1.35, -1.35]:
-			var v = s.rotated(Vector3.UP, a) * cos(a)
-			if not blocked(pos.x + v.x, pos.z + v.z, r):
-				pos.x += v.x
-				pos.z += v.z
-				done = true
-				break
-		if not done:
+		# вышли за границу стены — выталкиваем обратно по нормали, получается скольжение
+		var q = Vector2(pos.x + s.x, pos.z + s.z)
+		for n in 3:
+			q = _push(q, r + 0.004)
+		if blocked(q.x, q.y, r) or q.distance_to(Vector2(pos.x, pos.z)) > s.length() * 1.6 + 0.01:
 			break
+		pos.x = q.x
+		pos.z = q.y
 	return pos
 
 
@@ -463,8 +501,8 @@ func sees(a: Vector3, b: Vector3) -> bool:
 
 
 func _mark(w: Rect2, solid: bool) -> void:
-	var a = Vector2i(((w.position - Vector2(0.3, 0.3) - bounds.position) / cell - Vector2(0.5, 0.5)).ceil())
-	var b = Vector2i(((w.end + Vector2(0.3, 0.3) - bounds.position) / cell - Vector2(0.5, 0.5)).floor())
+	var a = Vector2i(((w.position - Vector2(0.36, 0.36) - bounds.position) / cell - Vector2(0.5, 0.5)).ceil())
+	var b = Vector2i(((w.end + Vector2(0.36, 0.36) - bounds.position) / cell - Vector2(0.5, 0.5)).floor())
 	a = a.max(Vector2i.ZERO)
 	b = b.min(astar.region.size - Vector2i.ONE)
 	if b.x >= a.x and b.y >= a.y:
@@ -489,7 +527,7 @@ func build_astar() -> void:
 		var b = Vector2i(((r.end - bounds.position) / cell).floor()).min(astar.region.size - Vector2i.ONE)
 		for ix in range(a.x, b.x + 1):
 			for iz in range(a.y, b.y + 1):
-				if poly_hit(pts, astar.offset + Vector2(ix, iz) * cell, 0.34):
+				if poly_hit(pts, astar.offset + Vector2(ix, iz) * cell, 0.4):
 					astar.set_point_solid(Vector2i(ix, iz), true)
 
 
@@ -528,7 +566,7 @@ func sees_wide(a: Vector3, b: Vector3) -> bool:
 	var n = maxi(1, int(d.length() / 0.25))
 	for i in range(1, n + 1):
 		var t = float(i) / n
-		if blocked(a.x + d.x * t, a.z + d.y * t, 0.28):
+		if blocked(a.x + d.x * t, a.z + d.y * t, 0.36):
 			return false
 	return true
 
@@ -553,6 +591,10 @@ func remove_spot(id: String) -> void:
 
 func add_trigger(id: String, rect: Rect2, cb: Callable) -> void:
 	triggers.append({"id": id, "rect": rect, "cb": cb})
+
+
+func begin(_retry: bool) -> void:
+	pass
 
 
 func check_triggers(p: Vector3) -> void:
@@ -583,3 +625,26 @@ func _process(delta: float) -> void:
 			f.light.light_energy = f.base * (0.08 if fmod(time * 23.0, 2.0) < 1.0 else 0.8)
 		else:
 			f.light.light_energy = f.base
+
+
+## Кассетный диктофон.
+func tape_recorder(parent: Node3D) -> void:
+	var b = BoxMesh.new()
+	b.size = Vector3(0.24, 0.07, 0.14)
+	mesh(b, Vector3.ZERO, color_mat(Color(0.05, 0.05, 0.06), 0.35, 0.3), parent)
+	for x in [-0.055, 0.055]:
+		var c = CylinderMesh.new()
+		c.top_radius = 0.03
+		c.bottom_radius = 0.03
+		c.height = 0.012
+		mesh(c, Vector3(x, 0.04, 0), color_mat(Color(0.6, 0.58, 0.5), 0.4), parent)
+	var d = SphereMesh.new()
+	d.radius = 0.009
+	d.height = 0.018
+	mesh(d, Vector3(0.1, 0.045, 0.05), glow_mat(Color(1.0, 0.1, 0.05), 6.0), parent)
+	var l = OmniLight3D.new()
+	l.light_color = Color(1.0, 0.25, 0.15)
+	l.light_energy = 0.7
+	l.omni_range = 2.5
+	l.position = Vector3(0, 0.35, 0)
+	parent.add_child(l)

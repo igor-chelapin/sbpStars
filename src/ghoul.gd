@@ -16,6 +16,11 @@ var _growl := 2.0
 var _lost := 0.0
 var _hit_done := false
 var _poise := 0
+var torch: SpotLight3D        # у «охотников» есть фонари. Почему бы это?
+var deaf := false             # не реагирует на бег
+var sight := 1.0
+var damage := 17.0
+static var _last_shout := 0.0
 var _light: OmniLight3D
 
 
@@ -40,6 +45,27 @@ func init(world_, main_, points_: Array) -> void:
 	_light.position = Vector3(0, 1.6, -0.35)
 	add_child(_light)
 	rotation.y = randf() * TAU
+	if world.get("searchers"):
+		torch = SpotLight3D.new()
+		torch.light_color = Color(0.95, 0.97, 1.0)
+		torch.light_energy = 4.0
+		torch.spot_range = 15.0
+		torch.spot_angle = 24.0
+		torch.spot_attenuation = 0.5
+		torch.position = Vector3(0.25, 1.25, -0.3)
+		torch.rotation.x = -0.14
+		torch.distance_fade_enabled = true
+		torch.distance_fade_begin = 50.0
+		add_child(torch)
+
+
+## Крик, который герой не может разобрать.
+func shout(clear := false) -> void:
+	var now = Time.get_ticks_msec() / 1000.0
+	if torch == null or now - _last_shout < 4.0:
+		return
+	_last_shout = now
+	Snd.voice3d(("" if clear else "x") + "v_%d" % (randi() % 4 + 1), world, global_position + Vector3.UP * 1.6)
 
 
 func enrage() -> void:
@@ -57,7 +83,8 @@ func _set_state(s: String) -> void:
 	match s:
 		"alert":
 			play("Zombie_Idle", 0.15)
-			Snd.sfx3d("m_scream", world, global_position + Vector3.UP * 1.6, 6.0, 40.0, randf_range(0.8, 1.0))
+			shout()
+			Snd.sfx3d("m_scream", world, global_position + Vector3.UP * 1.6, 4.0, 40.0, randf_range(0.8, 1.0))
 		"chase":
 			play("Jog_Fwd", 0.2, 1.05)
 		"patrol":
@@ -77,6 +104,9 @@ func _set_state(s: String) -> void:
 			_light.light_energy = 0.5
 		"dead":
 			play("Death01", 0.1, 1.15, true)
+			if torch:
+				torch.rotation.x = -1.2
+				Snd.voice3d("xv_5", world, global_position + Vector3.UP)
 			_light.light_energy = 0.0
 			Snd.sfx3d("m_roar", world, global_position + Vector3.UP, 4.0, 35.0, 1.2)
 
@@ -84,9 +114,9 @@ func _set_state(s: String) -> void:
 func _detects(p, d: float) -> bool:
 	if d < 3.0:
 		return true
-	if p.sprinting and d < 11.0:
+	if p.sprinting and d < 11.0 and not deaf:
 		return true
-	var reach = 15.0 if p.flash_on else 8.0
+	var reach = (17.0 if p.flash_on else 7.0) * sight
 	if d > reach:
 		return false
 	var to = (p.position - position).normalized()
@@ -116,7 +146,30 @@ func take_hit(amount: float, from: Vector3, push := 2.5) -> void:
 		_set_state("stagger")
 
 
+var human := 0.0               # сколько секунд он ещё выглядит человеком
+
+
+## Колокол: на время видно, кто это на самом деле.
+func unmask(seconds: float) -> void:
+	if state == "dead":
+		return
+	human = seconds
+	reveal(true)
+	_set_state("patrol")
+	play("Idle_Talking", 0.3)
+	shout(true)
+
+
 func _process(delta: float) -> void:
+	if human > 0.0 and main != null and main.playing():
+		human -= delta
+		face(main.player.position, delta * 3.0)
+		if randf() < delta * 0.25:
+			shout(true)
+		if human <= 0.0:
+			reveal(false)
+			play("Zombie_Walk_Fwd", 0.3)
+		return
 	if main == null or not main.playing():
 		return
 	t += delta
@@ -164,7 +217,7 @@ func _process(delta: float) -> void:
 				var to = (p.position - position)
 				to.y = 0
 				if d < 1.75 and forward().dot(to.normalized()) > 0.3:
-					p.damage(17.0, position)
+					p.damage(damage, position)
 			if t > 0.55:
 				_set_state("recover")
 		"recover":
