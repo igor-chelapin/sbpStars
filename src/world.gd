@@ -388,7 +388,7 @@ func drop_wall(r: Rect2) -> void:
 		for ix in range(a.x, b.x + 1):
 			for iz in range(a.y, b.y + 1):
 				var q = astar.offset + Vector2(ix, iz) * cell
-				astar.set_point_solid(Vector2i(ix, iz), blocked(q.x, q.y, 0.4))
+				astar.set_point_solid(Vector2i(ix, iz), blocked(q.x, q.y, maxf(0.4, cell * 0.53)))
 
 
 func add_poly(pts: PackedVector2Array, sight := true) -> void:
@@ -501,8 +501,9 @@ func sees(a: Vector3, b: Vector3) -> bool:
 
 
 func _mark(w: Rect2, solid: bool) -> void:
-	var a = Vector2i(((w.position - Vector2(0.36, 0.36) - bounds.position) / cell - Vector2(0.5, 0.5)).ceil())
-	var b = Vector2i(((w.end + Vector2(0.36, 0.36) - bounds.position) / cell - Vector2(0.5, 0.5)).floor())
+	var mg = Vector2.ONE * maxf(0.36, cell * 0.53)
+	var a = Vector2i(((w.position - mg - bounds.position) / cell - Vector2(0.5, 0.5)).ceil())
+	var b = Vector2i(((w.end + mg - bounds.position) / cell - Vector2(0.5, 0.5)).floor())
 	a = a.max(Vector2i.ZERO)
 	b = b.min(astar.region.size - Vector2i.ONE)
 	if b.x >= a.x and b.y >= a.y:
@@ -522,12 +523,12 @@ func build_astar() -> void:
 		var r = Rect2(pts[0], Vector2.ZERO)
 		for p in pts:
 			r = r.expand(p)
-		r = r.grow(0.35).intersection(bounds)
+		r = r.grow(maxf(0.4, cell * 0.53)).intersection(bounds)
 		var a = Vector2i(((r.position - bounds.position) / cell).floor()).max(Vector2i.ZERO)
 		var b = Vector2i(((r.end - bounds.position) / cell).floor()).min(astar.region.size - Vector2i.ONE)
 		for ix in range(a.x, b.x + 1):
 			for iz in range(a.y, b.y + 1):
-				if poly_hit(pts, astar.offset + Vector2(ix, iz) * cell, 0.4):
+				if poly_hit(pts, astar.offset + Vector2(ix, iz) * cell, maxf(0.4, cell * 0.53)):
 					astar.set_point_solid(Vector2i(ix, iz), true)
 
 
@@ -536,13 +537,28 @@ func _free_cell(p: Vector3) -> Vector2i:
 	i = i.clamp(Vector2i.ZERO, astar.region.size - Vector2i.ONE)
 	if not astar.is_point_solid(i):
 		return i
-	for ring in range(1, 5):
-		for dx in range(-ring, ring + 1):
-			for dz in range(-ring, ring + 1):
-				var j = i + Vector2i(dx, dz)
-				if astar.region.has_point(j) and not astar.is_point_solid(j):
-					return j
-	return i
+	# ближайшая свободная клетка, но не по ту сторону забора
+	var best = i
+	var best_d = INF
+	var inside = blocked(p.x, p.z, 0.05)      # цель внутри предмета: просто ближайшая клетка
+	for dx in range(-4, 5):
+		for dz in range(-4, 5):
+			var j = i + Vector2i(dx, dz)
+			if not astar.region.has_point(j) or astar.is_point_solid(j):
+				continue
+			var q = astar.offset + Vector2(j) * cell
+			var d = q.distance_to(Vector2(p.x, p.z))
+			if d >= best_d + 0.001:
+				continue
+			for k in range(1, 1 if inside else 9):
+				var m = Vector2(p.x, p.z).lerp(q, k / 8.0)
+				if blocked(m.x, m.y, 0.05):
+					d += 50.0
+					break
+			if d < best_d:
+				best_d = d
+				best = j
+	return best
 
 
 ## Следующая точка пути от a к b.

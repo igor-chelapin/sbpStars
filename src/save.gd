@@ -9,6 +9,8 @@ var kills := 0                 # сколько «охотников» убит�
 var visited := {}              # места, где игрок был по-настоящему
 var haptics := true
 var ending := ""
+var cp := 0                    # точка внутри главы
+var cp_ch := 0                 # к какой главе она относится
 
 
 func _ready() -> void:
@@ -21,11 +23,17 @@ func _ready() -> void:
 	visited = c.get_value("g", "visited", {})
 	haptics = c.get_value("g", "haptics", true)
 	ending = c.get_value("g", "ending", "")
+	cp = c.get_value("g", "cp", 0)
+	cp_ch = c.get_value("g", "cp_ch", 0)
+	# старое сохранение 0.3: в Ашане была непроходимая погоня, продолжаем прямо с неё
+	if not c.has_section_key("g", "cp") and chapter == 4:
+		cp_ch = 4
+		cp = 5
 
 
 func store() -> void:
 	var c = ConfigFile.new()
-	for k in ["chapter", "tapes", "kills", "visited", "haptics", "ending"]:
+	for k in ["chapter", "tapes", "kills", "visited", "haptics", "ending", "cp", "cp_ch"]:
 		c.set_value("g", k, get(k))
 	c.save(PATH)
 
@@ -39,4 +47,6 @@ func reach(n: int) -> void:
 func new_game() -> void:
 	kills = 0
 	tapes = {}
+	cp = 0
+	cp_ch = 0
 	store()

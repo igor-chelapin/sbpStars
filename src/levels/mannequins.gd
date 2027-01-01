@@ -108,7 +108,10 @@ func begin(_retry: bool) -> void:
 		bot_goal = at(13.5, 11.4)
 		add_spot("look", at(13.5, 11.2), 2.6, "Заглянуть в лицо", _first, "hold", {"need": 1.5, "y": 1.7})
 	else:
-		found = main.checkpoint - 1
+		# в точке сохранения зашито, какие вещи уже найдены
+		for i in PARTS.size():
+			if (main.checkpoint - 1) & (1 << i):
+				_have[i] = true
 		_hunt()
 
 
@@ -147,14 +150,21 @@ func _first() -> void:
 	_hunt()
 
 
+func _remember() -> void:
+	var mask = 0
+	for i in _have:
+		mask |= 1 << i
+	main.save_point(1 + mask)
+
+
 func _hunt() -> void:
-	main.save_point(found + 1)
+	_remember()
 	step = 1
 	Snd.music("tension", 2.0)
 	main.line("h_noturn", "Главное, не моргать.")
 	main.hud.hint("Они идут, когда ты не смотришь. Держи их в кадре.", 7.0)
 	for i in PARTS.size():
-		if i < found:
+		if _have.has(i):
 			continue
 		var d = PARTS[i]
 		var p = mark(d[0])
@@ -163,7 +173,7 @@ func _hunt() -> void:
 		h.init(self, main, p, 0.0)
 		fade(omni(p + Vector3(0, 3.0, 0.6), Color(1.0, 0.75, 0.5), 2.0, 5.0))
 		add_spot("part%d" % i, p + Vector3(0, 0, 0.9), 2.0, d[1], _part.bind(i), d[2], {"need": d[4], "dir": Vector2(0, -1), "y": 1.2})
-	_wake(2 + found)
+	_wake(2 + _have.size())
 	_list()
 
 
@@ -185,7 +195,7 @@ func _list() -> void:
 	var left = []
 	bot_goal = null
 	for i in PARTS.size():
-		if i < found or _have.has(i):
+		if _have.has(i):
 			continue
 		left.append(PARTS[i][3])
 		if bot_goal == null:
@@ -204,6 +214,7 @@ func _list() -> void:
 func _part(i: int) -> void:
 	remove_spot("part%d" % i)
 	_have[i] = true
+	_remember()
 	Snd.sfx("pickup", 0.0, 0.8)
 	var n = _have.size()
 	_wake(2)
@@ -238,7 +249,7 @@ func caught(m) -> void:
 	main.cutscene()
 	await main.jumpscare("hero", 0.7)
 	if g != main.gen: return
-	main.player.damage(34.0, m.position)
+	main.player.damage(24.0, m.position)
 	if main.state == "dead":
 		return
 	main.play_mode()

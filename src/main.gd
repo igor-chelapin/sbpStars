@@ -250,6 +250,7 @@ func on_button(id: String) -> void:
 		"chapters":
 			open_map()
 		"play":
+			Save.cp = 0          # с карты глава начинается заново
 			start_chapter(map_pick)
 		"unlock":
 			Save.reach(CHAPTERS.size())
@@ -352,7 +353,9 @@ func _geo_step(delta: float) -> void:
 
 func start_chapter(n: int, retry := false) -> void:
 	if not retry:
-		checkpoint = 0
+		checkpoint = Save.cp if Save.cp_ch == n else 0
+		Save.cp = checkpoint
+		Save.cp_ch = n
 		Save.reach(n)
 		if _geo_gate(n):
 			return
@@ -379,7 +382,7 @@ func start_chapter(n: int, retry := false) -> void:
 	_add_world(load("res://src/levels/%s.gd" % LEVELS[n - 1]).new())
 	_add_player()
 	_apply_quality()
-	if n == 1 and not retry:
+	if n == 1 and not retry and checkpoint == 0:
 		Snd.voice("n_intro")
 	await wait(3.2 if not retry else 1.2)
 	if g != gen:
@@ -413,6 +416,11 @@ func cutscene() -> void:
 func save_point(n: int) -> void:
 	if n > checkpoint:
 		checkpoint = n
+		Save.cp = n
+		Save.cp_ch = chapter
+		Save.store()
+		if player:
+			player.health = 100.0
 		hud.hint("Запомнил", 1.5)
 
 
