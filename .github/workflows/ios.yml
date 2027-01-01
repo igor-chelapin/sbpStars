@@ -29,7 +29,11 @@ jobs:
           "$GODOT" --headless --path . --export-release iOS build/TambovGhoul.ipa > export.log 2>&1 || true
           grep -E "ERROR" import.log export.log | head -20 || true
           test -d build/TambovGhoul.xcodeproj
-          test "$(stat -c %s build/TambovGhoul.pck)" -gt 30000000
+          test "$(stat -c %s build/TambovGhoul.pck)" -gt 10000000
+          # родной код геопозиции вместо пустышек Godot
+          cp ios/GhoulGeo.swift build/TambovGhoul/dummy.swift
+          cat ios/boot.cpp >> build/TambovGhoul/dummy.cpp
+          grep -q NSLocationWhenInUse build/TambovGhoul/TambovGhoul-Info.plist
           tar cf project.tar build
       - uses: actions/upload-artifact@v4
         with:

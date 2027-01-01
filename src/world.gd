@@ -2,10 +2,11 @@ extends Node3D
 ## Основа уровня: постройка геометрии, столкновения, свет, точки действия и триггеры.
 
 const Actor = preload("res://src/actor.gd")
-const CHUNK := 12.0
+const HC := 6.0
+
+var chunk := 12.0
 
 var walls: Array = []          # Rect2 в плоскости XZ
-var sight_walls: Array = []    # те, что перекрывают обзор
 var spots: Array = []
 var triggers: Array = []
 var ghouls: Array = []
@@ -91,7 +92,7 @@ func glow_mat(color: Color, energy := 2.0) -> StandardMaterial3D:
 # ---------- сборка мешей (склеиваем по материалам и кускам) ----------
 
 func _tool(m: Material, at: Vector3) -> SurfaceTool:
-	var key = "%d_%d_%d" % [floori(at.x / CHUNK), floori(at.z / CHUNK), m.get_instance_id()]
+	var key = "%d_%d_%d" % [floori(at.x / chunk), floori(at.z / chunk), m.get_instance_id()]
 	if not _tools.has(key):
 		var st = SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -349,17 +350,73 @@ func burst(pos: Vector3, color: Color, count := 24, speed := 3.5, glow := 0.0, g
 
 # ---------- столкновения и путь ----------
 
+var polys: Array = []          # PackedVector2Array: дома по настоящей карте
+var _grid := {}                # клетка -> [прямоугольники, многоугольники]
+
+
+func _cells(r: Rect2) -> Array:
+	var out := []
+	for x in range(floori((r.position.x - 0.7) / HC), floori((r.end.x + 0.7) / HC) + 1):
+		for z in range(floori((r.position.y - 0.7) / HC), floori((r.end.y + 0.7) / HC) + 1):
+			out.append(Vector2i(x, z))
+	return out
+
+
 func add_wall(x0: float, z0: float, x1: float, z1: float, sight := true) -> Rect2:
 	var r = Rect2(x0, z0, x1 - x0, z1 - z0)
 	walls.append(r)
-	if sight:
-		sight_walls.append(r)
+	for c in _cells(r):
+		if not _grid.has(c):
+			_grid[c] = [[], [], []]
+		_grid[c][0].append(r)
+		if sight:
+			_grid[c][1].append(r)
 	return r
 
 
+## Открыть проход (дверь, решётка).
+func drop_wall(r: Rect2) -> void:
+	walls.erase(r)
+	for c in _cells(r):
+		if _grid.has(c):
+			_grid[c][0].erase(r)
+			_grid[c][1].erase(r)
+	if astar:
+		_mark(r, false)
+
+
+func add_poly(pts: PackedVector2Array) -> void:
+	polys.append(pts)
+	var r = Rect2(pts[0], Vector2.ZERO)
+	for p in pts:
+		r = r.expand(p)
+	for c in _cells(r):
+		if not _grid.has(c):
+			_grid[c] = [[], [], []]
+		_grid[c][2].append(pts)
+
+
+static func poly_hit(pts: PackedVector2Array, p: Vector2, r: float) -> bool:
+	if Geometry2D.is_point_in_polygon(p, pts):
+		return true
+	var n = pts.size()
+	for i in n:
+		if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p, pts[i], pts[(i + 1) % n])) < r * r:
+			return true
+	return false
+
+
 func blocked(x: float, z: float, r: float) -> bool:
-	for w in walls:
+	if x < bounds.position.x or x > bounds.end.x or z < bounds.position.y or z > bounds.end.y:
+		return true
+	var g = _grid.get(Vector2i(floori(x / HC), floori(z / HC)))
+	if g == null:
+		return false
+	for w in g[0]:
 		if x > w.position.x - r and x < w.end.x + r and z > w.position.y - r and z < w.end.y + r:
+			return true
+	for p in g[2]:
+		if poly_hit(p, Vector2(x, z), r):
 			return true
 	return false
 
@@ -369,24 +426,49 @@ func slide(pos: Vector3, d: Vector3, r: float) -> Vector3:
 	var steps = maxi(1, int(ceil(Vector2(d.x, d.z).length() / 0.15)))
 	var s = d / steps
 	for i in steps:
-		if s.x != 0.0 and not blocked(pos.x + s.x, pos.z, r):
+		if not blocked(pos.x + s.x, pos.z + s.z, r):
 			pos.x += s.x
-		if s.z != 0.0 and not blocked(pos.x, pos.z + s.z, r):
 			pos.z += s.z
+			continue
+		# пробуем обойти под углом: нужно для домов, стоящих не по осям
+		var done = false
+		for a in [0.5, -0.5, 1.0, -1.0, 1.35, -1.35]:
+			var v = s.rotated(Vector3.UP, a) * cos(a)
+			if not blocked(pos.x + v.x, pos.z + v.z, r):
+				pos.x += v.x
+				pos.z += v.z
+				done = true
+				break
+		if not done:
+			break
 	return pos
 
 
 func sees(a: Vector3, b: Vector3) -> bool:
 	var p = Vector2(a.x, a.z)
-	var q = Vector2(b.x, b.z)
-	var d = q - p
-	var n = maxi(1, int(d.length() / 0.25))
+	var d = Vector2(b.x, b.z) - p
+	var n = maxi(1, int(d.length() / 0.35))
 	for i in range(1, n):
 		var pt = p + d * (float(i) / n)
-		for w in sight_walls:
+		var g = _grid.get(Vector2i(floori(pt.x / HC), floori(pt.y / HC)))
+		if g == null:
+			continue
+		for w in g[1]:
 			if w.has_point(pt):
 				return false
+		for poly in g[2]:
+			if Geometry2D.is_point_in_polygon(pt, poly):
+				return false
 	return true
+
+
+func _mark(w: Rect2, solid: bool) -> void:
+	var a = Vector2i(((w.position - Vector2(0.3, 0.3) - bounds.position) / cell - Vector2(0.5, 0.5)).ceil())
+	var b = Vector2i(((w.end + Vector2(0.3, 0.3) - bounds.position) / cell - Vector2(0.5, 0.5)).floor())
+	a = a.max(Vector2i.ZERO)
+	b = b.min(astar.region.size - Vector2i.ONE)
+	if b.x >= a.x and b.y >= a.y:
+		astar.fill_solid_region(Rect2i(a, b - a + Vector2i.ONE), solid)
 
 
 func build_astar() -> void:
@@ -396,11 +478,19 @@ func build_astar() -> void:
 	astar.offset = bounds.position + Vector2(cell, cell) * 0.5
 	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	astar.update()
-	for ix in astar.region.size.x:
-		for iz in astar.region.size.y:
-			var p = astar.offset + Vector2(ix, iz) * cell
-			if blocked(p.x, p.y, 0.32):
-				astar.set_point_solid(Vector2i(ix, iz), true)
+	for w in walls:
+		_mark(w, true)
+	for pts in polys:
+		var r = Rect2(pts[0], Vector2.ZERO)
+		for p in pts:
+			r = r.expand(p)
+		r = r.grow(0.35).intersection(bounds)
+		var a = Vector2i(((r.position - bounds.position) / cell).floor()).max(Vector2i.ZERO)
+		var b = Vector2i(((r.end - bounds.position) / cell).floor()).min(astar.region.size - Vector2i.ONE)
+		for ix in range(a.x, b.x + 1):
+			for iz in range(a.y, b.y + 1):
+				if poly_hit(pts, astar.offset + Vector2(ix, iz) * cell, 0.34):
+					astar.set_point_solid(Vector2i(ix, iz), true)
 
 
 func _free_cell(p: Vector3) -> Vector2i:
@@ -445,8 +535,14 @@ func sees_wide(a: Vector3, b: Vector3) -> bool:
 
 # ---------- точки действия и триггеры ----------
 
-func add_spot(id: String, pos: Vector3, radius: float, label: String, cb: Callable) -> Dictionary:
-	var s = {"id": id, "pos": pos, "r": radius, "label": label, "cb": cb, "on": true}
+## Место, где можно что-то сделать жестом.
+## kind: hold (держать), pull (тянуть), turn (крутить), rub (тереть), tap (бить пальцем), tune (ловить волну).
+## opts: need — сколько, dir — куда тянуть, step — Callable(progress) для плавной анимации, y — высота значка.
+func add_spot(id: String, pos: Vector3, radius: float, label: String, cb: Callable, kind := "hold", opts := {}) -> Dictionary:
+	var s = {"id": id, "pos": pos, "r": radius, "label": label, "cb": cb, "kind": kind, "on": true, "p": 0.0,
+		"need": opts.get("need", {"hold": 1.0, "pull": 1.0, "turn": 1.5, "rub": 1400.0, "tap": 7.0, "tune": 1.2}[kind]),
+		"dir": opts.get("dir", Vector2(-1, 0)), "step": opts.get("step", Callable()), "y": opts.get("y", 1.1),
+		"target": opts.get("target", randf_range(0.2, 0.8)), "keep": opts.get("keep", false)}
 	spots.append(s)
 	return s
 

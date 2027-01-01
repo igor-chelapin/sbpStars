@@ -1,0 +1,42 @@
+extends Node
+## Сохранение: главы, записи, жертвы, настройки. Всё лежит только на телефоне.
+
+const PATH := "user://save.cfg"
+
+var chapter := 1               # последняя открытая глава
+var tapes := {}                # найденные записи
+var kills := 0                 # сколько «охотников» убито
+var visited := {}              # места, где игрок был по-настоящему
+var haptics := true
+var ending := ""
+
+
+func _ready() -> void:
+	var c = ConfigFile.new()
+	if c.load(PATH) != OK:
+		return
+	chapter = c.get_value("g", "chapter", 1)
+	tapes = c.get_value("g", "tapes", {})
+	kills = c.get_value("g", "kills", 0)
+	visited = c.get_value("g", "visited", {})
+	haptics = c.get_value("g", "haptics", true)
+	ending = c.get_value("g", "ending", "")
+
+
+func store() -> void:
+	var c = ConfigFile.new()
+	for k in ["chapter", "tapes", "kills", "visited", "haptics", "ending"]:
+		c.set_value("g", k, get(k))
+	c.save(PATH)
+
+
+func reach(n: int) -> void:
+	if n > chapter:
+		chapter = n
+	store()
+
+
+func new_game() -> void:
+	kills = 0
+	tapes = {}
+	store()
