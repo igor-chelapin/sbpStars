@@ -147,6 +147,14 @@ func begin(_retry: bool) -> void:
 		main.goal("Найди пост охраны")
 		add_trigger("close", Rect2(0, at(0, 14).z, 60, 6), _closing)
 		bot_goal = at(12, 14)
+	elif cp >= 5:
+		# смерть в погоне: сразу в комнату охраны, без повтора кода и записи
+		drop_wall(guard_wall)
+		guard_door.rotation.y = 1.4
+		beast.awake = false
+		beast.visible = false
+		main.player.teleport(at(28, 19.2), -PI / 2)
+		_run()
 	else:
 		_fuse_hunt(mini(cp, 3) if cp < 4 else 3)
 		if cp >= 4:
@@ -299,6 +307,11 @@ func _hungry() -> void:
 	if g != main.gen: return
 	main.hud.fx.hunger = 0.0
 	main.hud.fx.wobble = 0.0
+	# отводим тварь подальше, чтобы у замка было время подумать
+	beast.position = at(4, 8)
+	beast.anger = 0.0
+	beast.state = "wander"
+	beast._pick()
 	beast.awake = true
 	main.resume_player(at(31, 15.5), at(31, 18))
 	main.goal("Код: этажи, дни ноября, сколько раз")
@@ -378,21 +391,60 @@ func _camera() -> void:
 	_run()
 
 
+var chase := 0                 # 1 — бежим из охраны, 2 — тварь уже сзади
+const ROUTE = [[31.0, 19.0], [31.0, 16.0], [24.5, 16.0], [24.5, 18.6]]
+var leg := 0
+
+
 func _run() -> void:
+	main.save_point(5)
 	Snd.music("chase", 0.5)
 	power(false)
-	beast.visible = true
-	beast.awake = true
-	beast.position = at(31, 11)
-	beast.mad = true
+	beast.visible = false
+	beast.awake = false
+	chase = 1
+	leg = 0
 	Snd.sfx("m_roar", 8.0, 0.7)
-	main.goal("К КАССАМ! К ВЫХОДУ!")
-	main.player.sprint_speed = 6.2
-	main.player.walk_speed = 4.0
-	objective = at(25, 19) + Vector3(0, 1.3, 0)
-	bot_goal = at(25, 19)
+	Snd.sfx("slam", 6.0, 0.6)
+	Hap.scare()
+	main.goal("К ВЫХОДУ! БЕГИ ПО СТРЕЛКЕ")
+	main.hud.hint("Выход по стрелке. Стик до упора. Не останавливайся.", 6.0)
+	main.player.health = 100.0
+	main.player.stamina = 100.0
+	main.player.sprint_speed = 6.4
+	main.player.walk_speed = 5.6
+	bot_goal = at(24.5, 19)
+	objective = at(ROUTE[0][0], ROUTE[0][1]) + Vector3(0, 1.3, 0)
 	main.line("h_run", "Бежать. Быстрее!")
-	add_spot("exit", at(24.6, 19), 2.6, "Рвануть штору", _exit, "pull", {"dir": Vector2(0, -1), "need": 1.6, "y": 1.2, "step": func(k): shutter.position.y = k * 0.8})
+	add_spot("exit", at(24.6, 19), 2.6, "Рвануть штору", _exit, "pull", {"dir": Vector2(0, -1), "need": 1.3, "y": 1.2, "step": func(k): shutter.position.y = k * 0.8})
+
+
+## Стрелка ведёт по проходам, а тварь выходит только за спиной.
+func _chase_step() -> void:
+	var p = main.player.position
+	while leg < ROUTE.size():
+		var q = at(ROUTE[leg][0], ROUTE[leg][1])
+		if Vector2(q.x - p.x, q.z - p.z).length() > 2.4:
+			break
+		leg += 1
+	# срезал угол — не возвращаем назад
+	if leg < 2 and p.x < at(29.5, 0).x and p.z < at(0, 17).z:
+		leg = 2
+	if leg < 3 and p.x < at(26, 0).x:
+		leg = 3
+	if leg < ROUTE.size():
+		objective = at(ROUTE[leg][0], ROUTE[leg][1]) + Vector3(0, 1.3, 0)
+	else:
+		objective = at(25, 19) + Vector3(0, 1.3, 0)
+	if chase == 1 and leg >= 2:
+		chase = 2
+		beast.position = at(31, 20)
+		beast.state = "hunt"
+		beast.visible = true
+		beast.awake = true
+		beast.mad = true
+		Snd.sfx3d("m_roar", self, beast.position, 14.0, 80.0, 0.6)
+		Hap.heavy()
 
 
 func _exit() -> void:
@@ -400,7 +452,7 @@ func _exit() -> void:
 	remove_spot("exit")
 	main.cutscene()
 	beast.awake = false
-	if not await main.gesture("tap", "ПОДНИМАЙ", "ещё!", 6.0, 16.0, {"step": func(k): shutter.position.y = 0.8 + k * 1.6}):
+	if not await main.gesture("tap", "ПОДНИМАЙ", "ещё!", 9.0, 13.0, {"step": func(k): shutter.position.y = 0.8 + k * 1.6}):
 		if g != main.gen: return
 		await main.jumpscare("hunter", 0.7)
 		if g != main.gen: return
@@ -418,6 +470,8 @@ func update(_delta: float) -> void:
 	var p = main.player
 	if p == null:
 		return
+	if chase > 0 and main.playing():
+		_chase_step()
 	# стекло хрустит
 	if p.loud > 0.12:
 		for q in marks.get("x", []):

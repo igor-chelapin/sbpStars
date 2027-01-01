@@ -85,7 +85,7 @@ func _process(delta: float) -> void:
 				play("Zombie_Idle", 0.3)
 				Snd.sfx3d("m_sniff", world, position + Vector3.UP * 1.7, 12.0, 30.0, 0.7)
 		"hunt":
-			_go(goal, 5.0 if mad else 4.7, delta, "Sprint", 0.95)
+			_go(goal, 4.5 if mad else 4.7, delta, "Sprint", 0.95)
 			if d < 1.25:
 				state = "strike"
 				t = 0.0
