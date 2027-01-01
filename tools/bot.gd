@@ -17,6 +17,7 @@ var _state_t := 0.0
 var _act_t := 0.0
 var _total := 0.0
 var kill := false
+var cut := false
 
 
 func _ready() -> void:
@@ -32,15 +33,16 @@ func _ready() -> void:
 			"--eat": eat = true
 			"--nogod": god = false
 			"--kill": kill = true
+			"--cut": cut = true
 	if shots != "":
 		RenderingServer.render_loop_enabled = false   # нужен --fixed-fps
 
 
 func _shot(tag: String) -> void:
-	if shots == "":
+	if shots == "" or (cut and main.state in ["play", "menu", "card"]):
 		return
 	RenderingServer.render_loop_enabled = true
-	for i in 5:
+	for i in 2:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	var img = get_viewport().get_texture().get_image()

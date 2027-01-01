@@ -209,7 +209,7 @@ func wear_mask() -> void:
 		return Vector3(sin(a) * r, y + 0.015, -cos(a) * r - 0.012)
 	for i in w:
 		for j in h:
-			for k in [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]:
+			for k in [[0, 0], [1, 1], [1, 0], [0, 0], [0, 1], [1, 1]]:
 				var p: Vector3 = pt.call(i + k[0], j + k[1])
 				st.set_normal(Vector3(p.x, 0, p.z).normalized())
 				st.add_vertex(p)

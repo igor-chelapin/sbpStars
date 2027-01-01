@@ -179,7 +179,20 @@ func _kitchen() -> void:
 	var white = pbr("plaster4", Color(0.85, 0.86, 0.84), 0.5)
 	var wood = pbr("wood", Color(0.55, 0.42, 0.3))
 	# холодильник «Саратов»
-	box(Vector3(-3.58, 0.8, -3.9), Vector3(0.62, 1.6, 0.66), white, true)
+	var inner = color_mat(Color(0.5, 0.52, 0.52), 0.35)
+	box(Vector3(-3.87, 0.8, -3.9), Vector3(0.05, 1.6, 0.66), inner, false)
+	for z in [-4.21, -3.59]:
+		box(Vector3(-3.58, 0.8, z), Vector3(0.62, 1.6, 0.04), white)
+	for y in [0.06, 1.57]:
+		box(Vector3(-3.58, y, -3.9), Vector3(0.62, 0.08, 0.66), white)
+	add_wall(-3.9, -4.23, -3.27, -3.57, false)
+	for y in [0.45, 0.82, 1.2]:
+		box(Vector3(-3.6, y, -3.9), Vector3(0.5, 0.015, 0.58), color_mat(Color(0.55, 0.6, 0.62), 0.15, 0.3))
+	rod(Vector3(-3.55, 0.88, -4.08), Vector3(-3.5, 0.88, -3.72), 0.055, 0.055, color_mat(Color(0.35, 0.06, 0.05), 0.35), 10)
+	rod(Vector3(-3.55, 0.47, -3.9), Vector3(-3.55, 0.68, -3.9), 0.14, 0.14, color_mat(Color(0.12, 0.2, 0.32), 0.25, 0.4), 14)
+	rod(Vector3(-3.5, 1.21, -4.05), Vector3(-3.5, 1.38, -4.05), 0.05, 0.05, color_mat(Color(0.5, 0.48, 0.42), 0.15), 10)
+	for i in 4:
+		rod(Vector3(-3.5, 1.215, -3.86 + i * 0.065), Vector3(-3.5, 1.27, -3.86 + i * 0.065), 0.026, 0.012, color_mat(Color(0.6, 0.42, 0.3), 0.5), 7)
 	fridge_door = Node3D.new()
 	fridge_door.position = Vector3(-3.25, 0.85, -4.23)
 	add_child(fridge_door)
@@ -325,7 +338,7 @@ func _lights() -> void:
 	omni(Vector3(-1.8, 2.4, -2.6), Color(1.0, 0.65, 0.35), 0.8, 4.5, false, true)
 	omni(Vector3(2.0, 2.4, -3.2), Color(0.75, 0.9, 1.0), 1.0, 4.2)
 	mirror_light = omni(Vector3(2.0, 2.4, 2.0 * MIRROR_Z + 3.2), Color(0.75, 0.9, 1.0), 1.0, 4.2)
-	fridge_light = omni(Vector3(-3.1, 1.1, -3.9), Color(0.9, 0.95, 1.0), 0.0, 3.5)
+	fridge_light = omni(Vector3(-3.45, 1.45, -3.9), Color(1.0, 0.93, 0.75), 0.0, 2.6)
 	omni(Vector3(5.6, 2.4, 0.0), Color(0.75, 1.0, 0.8), 1.2, 4.5, false, true)
 
 
@@ -420,9 +433,10 @@ func _fridge() -> void:
 	main.hud.set_mode("cutscene")
 	Snd.sfx("creak", 0.0, 1.3)
 	create_tween().tween_property(fridge_door, "rotation:y", 1.8, 0.7).set_trans(Tween.TRANS_SINE)
-	fridge_light.light_energy = 1.6
+	fridge_light.light_energy = 0.9
 	main.player.cam_free = true
-	await main.cam_move(Vector3(-2.65, 1.5, -3.25), Vector3(-3.6, 0.95, -3.9), 0.9)
+	main.player.torch.visible = false
+	await main.cam_move(Vector3(-2.55, 1.35, -3.6), Vector3(-3.6, 0.98, -3.9), 0.9)
 	if g != main.gen: return
 	main.thought("Колбаса. Вчерашний суп. Так вкусно пахло раньше...")
 	await main.wait(2.2)
@@ -447,6 +461,7 @@ func _fridge() -> void:
 	create_tween().tween_property(fridge_door, "rotation:y", 0.0, 0.4)
 	fridge_light.light_energy = 0.0
 	Snd.sfx("slam", -4.0)
+	main.player.torch.visible = true
 	main.resume_player(Vector3(-2.4, 0, -3.0), Vector3(-2.0, 0, -1.0))
 	_set_step(3)
 
@@ -478,7 +493,7 @@ func _mirror() -> void:
 	reflection.red_eyes(true)
 	Snd.sfx("sting_low", 2.0)
 	main.hud.fx.glitch = 0.6
-	main.cam_move(Vector3(1.9, 1.58, -3.9), Vector3(2.0, 1.5, -5.4), 1.6)
+	main.cam_move(Vector3(1.96, 1.56, -4.2), Vector3(2.0, 1.53, -5.15), 1.6)
 	await main.wait(0.8)
 	if g != main.gen: return
 	main.line("h_eye", "Это не мои глаза. Не мои!")
@@ -601,6 +616,7 @@ func _peephole() -> void:
 	main.hud.fx.wobble = 0.0
 	cam.global_transform = Transform3D(Basis.looking_at(Vector3(4.07, 1.2, 0) - Vector3(2.9, 1.62, 0.0)), Vector3(2.9, 1.62, 0.0))
 	main.hud.fade_to(0.0, 0.2)
+	main.player.torch.visible = true
 	main.line("l_open2", "Открой дверь!")
 	for i in 6:
 		Snd.sfx("slam", 6.0, randf_range(0.8, 1.1))

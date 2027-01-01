@@ -5,30 +5,46 @@ on:
 permissions:
   contents: write
 jobs:
-  build:
-    runs-on: macos-15
+  # проект для Xcode собирает линукс-версия Godot, на маке остаётся только компиляция
+  export:
+    runs-on: ubuntu-24.04
     env:
       REL: https://github.com/godotengine/godot/releases/download/4.8-stable
     steps:
       - uses: actions/checkout@v4
-      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
       - name: Godot and iOS template
         run: |
-          curl -sSfL -o /tmp/godot.zip "$REL/Godot_v4.8-stable_macos.universal.zip"
+          curl -sSfL -o /tmp/godot.zip "$REL/Godot_v4.8-stable_linux.x86_64.zip"
           unzip -q /tmp/godot.zip -d /tmp/godot
           curl -sSfL -o /tmp/t.tpz "$REL/Godot_v4.8-stable_export_templates.tpz"
-          T="$HOME/Library/Application Support/Godot/export_templates/4.8.stable"
+          T="$HOME/.local/share/godot/export_templates/4.8.stable"
           mkdir -p "$T"
           unzip -qoj /tmp/t.tpz templates/ios.zip templates/version.txt -d "$T"
           rm /tmp/t.tpz
       - name: Export Xcode project
         run: |
-          GODOT=/tmp/godot/Godot.app/Contents/MacOS/Godot
+          GODOT=/tmp/godot/Godot_v4.8-stable_linux.x86_64
           mkdir -p build
           "$GODOT" --headless --path . --import > import.log 2>&1 || true
           "$GODOT" --headless --path . --export-release iOS build/TambovGhoul.ipa > export.log 2>&1 || true
-          ls -la build
+          grep -E "ERROR" import.log export.log | head -20 || true
           test -d build/TambovGhoul.xcodeproj
+          test "$(stat -c %s build/TambovGhoul.pck)" -gt 30000000
+          tar cf project.tar build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: project
+          path: project.tar
+          retention-days: 1
+  build:
+    needs: export
+    runs-on: macos-15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: project
+      - run: tar xf project.tar
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
       - name: Build (unsigned)
         run: |
           set -o pipefail
@@ -48,7 +64,7 @@ jobs:
         run: |
           mkdir /tmp/out
           [ -f TambovGhoul.ipa ] && cp TambovGhoul.ipa /tmp/out/
-          { grep -hE "error:|ERROR|BUILD" import.log export.log build.log | head -60; ls -la Payload/TambovGhoul.app; } > /tmp/out/result.txt 2>&1 || true
+          { grep -hE "error:|ERROR|BUILD" build.log | head -60; ls -la Payload/TambovGhoul.app; } > /tmp/out/result.txt 2>&1 || true
           cd /tmp/out
           git init -q -b ipa-ghoul
           git config user.name "github-actions"

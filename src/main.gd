@@ -118,7 +118,9 @@ func _add_world(w) -> void:
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	world.main = self
 	add_child(world)
+	var t0 = Time.get_ticks_msec()
 	world.build()
+	print("build ms: ", Time.get_ticks_msec() - t0)
 
 
 func _add_player() -> void:
@@ -428,12 +430,11 @@ func jumpscare(kind := "hunter", hold := 0.65) -> void:
 	fwd.y = 0
 	fwd = fwd.normalized()
 	var eye = cam.global_position
-	cam.global_transform = Transform3D(Basis.looking_at(fwd), eye)
+	cam.global_transform = Transform3D(Basis.looking_at(fwd).rotated(fwd, 0.2), eye)
 	var style = {"red_eyes": true, "sclera": Color(0.03, 0.0, 0.0), "skin": Color(0.72, 0.68, 0.74), "cloth": Color(0.05, 0.04, 0.05), "hair": Color(0.08, 0.06, 0.07), "glow": 0.03}
 	var face = world.actor(kind, Vector3.ZERO, style)
 	face.wear_mask()
 	face.mood("ALL_Angry", 1.0)
-	face.model.rotation.z = 0.16
 	face.snap_mood()
 	var bone = face.skeleton.find_bone("J_Bip_C_Head")
 	var head_y: float = face.skeleton.get_bone_global_pose(bone).origin.y + 0.055
@@ -521,9 +522,9 @@ func meet_cutscene() -> void:
 	player.set_flash(false)
 	var lamp: OmniLight3D = world.omni(Vector3(2.4, 2.1, -37.0), Color(1.0, 0.8, 0.7), 0.0, 4.5)
 	create_tween().tween_property(lamp, "light_energy", 0.9, 1.5)
-	await cam_move(Vector3(2.2, 1.35, -35.8), Vector3(2.85, 1.05, -38.1), 2.2)
+	await cam_move(Vector3(2.35, 1.2, -36.75), Vector3(2.82, 0.86, -38.1), 2.4)
 	if g != gen: return
-	lera.mood("ALL_Joy", 0.5)
+	lera.mood("MTH_Fun", 0.8)
 	line("l_sleep", "Ты тоже не спишь?")
 	await wait(2.6)
 	if g != gen: return
@@ -545,7 +546,7 @@ func meet_cutscene() -> void:
 	await wait(1.5)
 	if g != gen: return
 	lera.play("Idle", 0.35)
-	lera.mood("ALL_Joy", 0.8)
+	lera.mood("BRW_Fun", 0.8)
 	cam_move(Vector3(2.28, 1.52, -35.95), Vector3(2.4, 1.46, -36.85), 0.8)
 	d = line("l_look", "А сегодня посмотрел.")
 	await wait(d + 0.8)
@@ -556,6 +557,7 @@ func meet_cutscene() -> void:
 	if g != gen: return
 	Snd.music("", 2.5)
 	cam_move(Vector3(2.33, 1.47, -36.14), Vector3(2.35, 1.45, -36.5), 2.6)
+	lera.mood("ALL_Joy", 0.9)   # закрывает глаза, вдыхает
 	d = line("l_smell", "Как же ты пахнешь.")
 	Snd.sfx("m_sniff", 2.0, 1.3)
 	await wait(d + 0.4)
