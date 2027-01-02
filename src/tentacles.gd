@@ -20,6 +20,10 @@ var grow := 0.0
 var grow_speed := 1.5
 var thickness := 0.085
 var _time := 0.0
+var skel: Skeleton3D          # если задан, корни держатся за кость спины
+var bone := -1
+var body: Node3D
+var _rest_inv := Basis.IDENTITY
 var _mat: ShaderMaterial
 
 
@@ -41,6 +45,22 @@ func setup(count := 4, size := 1.0, thick := 0.085) -> void:
 		arms.append(a)
 
 
+func attach(body_: Node3D, skeleton: Skeleton3D, bone_name: String) -> void:
+	body = body_
+	skel = skeleton
+	bone = skel.find_bone(bone_name)
+	_rest_inv = skel.get_bone_global_rest(bone).basis.orthonormalized().inverse()
+
+
+## Положение спины с учётом наклона в анимации.
+func _frame() -> Transform3D:
+	if skel == null or bone < 0:
+		return global_transform
+	var pose = skel.global_transform * skel.get_bone_global_pose(bone)
+	var lean = (skel.global_transform.basis.orthonormalized() * skel.get_bone_global_pose(bone).basis.orthonormalized() * _rest_inv) * skel.global_transform.basis.orthonormalized().inverse()
+	return Transform3D(lean * body.global_transform.basis.orthonormalized(), pose.origin)
+
+
 ## Удар щупальцем в точку мира.
 func strike(index: int, point: Vector3, duration := 0.5) -> void:
 	var a: Arm = arms[index % arms.size()]
@@ -56,7 +76,7 @@ func _process(delta: float) -> void:
 		for a in arms:
 			a.node.visible = false
 		return
-	var xf = global_transform
+	var xf = _frame()
 	for a in arms:
 		a.node.visible = grow > 0.02
 		var root: Vector3 = xf * a.root_offset
@@ -71,8 +91,10 @@ func _process(delta: float) -> void:
 				var reach = smoothstep(0.0, 0.25, k) * (1.0 - smoothstep(0.65, 1.0, k))
 				tip = tip.lerp(a.target, reach)
 		var back: Vector3 = xf.basis.z.normalized()
-		var p1 = root + (back * 0.5 + Vector3.UP * 0.55) * grow
-		var p2 = tip.lerp(root, 0.35) + Vector3.UP * (0.45 + 0.2 * sin(_time * 3.0 + a.phase)) * grow
+		# сначала наружу из спины и в сторону, чтобы не протыкать тело насквозь
+		var out: Vector3 = xf.basis.x.normalized() * signf(a.root_offset.x)
+		var p1 = root + (back * 0.6 + Vector3.UP * 0.4 + out * 0.45) * grow
+		var p2 = tip.lerp(root, 0.35) + (Vector3.UP * (0.45 + 0.2 * sin(_time * 3.0 + a.phase)) + (out * 0.5 if body else Vector3.ZERO)) * grow
 		_build(a, root, p1, p2, tip)
 
 

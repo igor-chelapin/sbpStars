@@ -61,6 +61,7 @@ var combat := false
 var filters := false
 var can_throw := false
 var focus_spot := {}           # место перед игроком, с которым можно что-то сделать
+var roof_deaths := 0
 var checkpoint := 0            # откуда продолжать главу после смерти
 var map_place := ""
 var map_pick := 0
@@ -810,6 +811,8 @@ func boss_defeated() -> void:
 	state = "cutscene"
 	hud.set_mode("cutscene")
 	hud.boss_hp = -1.0
+	player.beast = false
+	player._arms.visible = false
 	goal("")
 	for gh in world.ghouls.duplicate():
 		if is_instance_valid(gh):
@@ -938,6 +941,8 @@ func die() -> void:
 		return
 	var g = gen
 	state = "dead"
+	if chapter == 10:
+		roof_deaths += 1
 	hud.set_mode("cutscene")
 	Snd.music("", 0.6)
 	Snd.danger = 0.0
@@ -1005,12 +1010,10 @@ func _process(delta: float) -> void:
 
 
 func _hunger_tick(delta: float) -> void:
-	if not player.holding:
-		player.hunger = minf(100.0, player.hunger + 0.9 * delta)
+	# в бою с боссом голод копится быстрее
+	player.hunger_tick(delta, 2.2 if boss != null and is_instance_valid(boss) else 0.9)
 	_hunger_warn -= delta
-	if player.hunger >= 99.5:
-		player.humanity = maxf(0.0, player.humanity - 4.0 * delta)
-		player.health = maxf(1.0, player.health - 2.0 * delta)
+	if player.beast:
 		if _hunger_warn <= 0.0:
 			_hunger_warn = 5.0
 			thought("ЕШЬ. ЕШЬ. ЕШЬ.")

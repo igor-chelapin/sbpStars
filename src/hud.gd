@@ -219,7 +219,7 @@ func _play_buttons() -> Array:
 		list.append(["attack", Vector2(s.x - m - 95, s.y - 130), 66.0, "БИТЬ"])
 		if p.hunger >= 45.0:
 			list.append(["power", Vector2(s.x - m - 220, s.y - 215), 46.0, "ГОЛОД"])
-		if p.hunger >= 35.0:
+		if p.beast:
 			list.append(["human", Vector2(s.x * 0.5, s.y - 70), 52.0, "Я ЧЕЛОВЕК"])
 	if main.can_dodge:
 		list.append(["dodge", Vector2(s.x - m - 235, s.y - 80), 46.0, "РЫВОК"])
@@ -327,7 +327,6 @@ func _release_all() -> void:
 	if main and main.player:
 		main.player.move = Vector2.ZERO
 		main.player.want_sprint = false
-		main.player.want_human = false
 
 
 func _action(name_: String, down: bool) -> void:
@@ -335,7 +334,8 @@ func _action(name_: String, down: bool) -> void:
 	if p == null:
 		return
 	if name_ == "human":
-		p.want_human = down
+		if down:
+			p.turn_human()
 		return
 	if not down:
 		return
@@ -667,8 +667,6 @@ func _process(delta: float) -> void:
 	var h = fx.hunger
 	if p and main.bars:
 		h = maxf(h, clampf((p.hunger - 55.0) / 45.0, 0.0, 1.0))
-		if p.holding:
-			h *= 0.5
 	post_mat.set_shader_parameter("hunger", h)
 	ui.queue_redraw()
 
@@ -814,9 +812,11 @@ func _draw_play(s: Vector2, m: float, p) -> void:
 		var x = m
 		_bar(Vector2(x, 24), 270, 13, p.health / 100.0, Color(0.75, 0.05, 0.07))
 		_bar(Vector2(x, 45), 190, 5, p.stamina / 100.0, Color(0.85, 0.85, 0.8, 0.8))
-		var hc = Color(0.85, 0.35, 0.05) if p.hunger < 70 else Color(1.0, 0.1 + 0.15 * sin(_time * 7.0), 0.05)
+		var hc = Color(0.85, 0.35, 0.05) if not p.beast else Color(1.0, 0.1 + 0.15 * sin(_time * 7.0), 0.05)
 		_bar(Vector2(x, 70), 270, 9, p.hunger / 100.0, hc)
 		_text(f_ui, Vector2(x, 98), "ГОЛОД", 14, Color(1, 0.8, 0.7, 0.85))
+		if p.beast:
+			_text(f_ui, Vector2(x, 138), "УДАР ×10", 24, Color(1.0, 0.25 + 0.3 * absf(sin(_time * 6.0)), 0.15))
 		_bar(Vector2(x + 90, 89), 180, 6, p.humanity / 100.0, Color(0.55, 0.75, 1.0))
 		_text(f_ui, Vector2(x + 90, 112), "ЧЕЛОВЕЧНОСТЬ", 12, Color(0.75, 0.85, 1.0, 0.8))
 	# цель

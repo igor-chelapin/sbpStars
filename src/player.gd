@@ -13,7 +13,9 @@ var yaw := 0.0
 var pitch := 0.0
 var move := Vector2.ZERO
 var want_sprint := false
-var want_human := false
+var beast := false              # голод взял верх: удар ×10, здоровье тает
+const BEAST_AT := 70.0
+const BEAST_MULT := 10.0
 var sprinting := false
 var holding := false
 var flash_on := true
@@ -80,7 +82,54 @@ func _ready() -> void:
 	_arms.visible = false
 	cam.add_child(_arms)
 	_arms.setup(4, 1.0, 0.06)
+	# в режиме зверя кагунэ видно по краям экрана
+	for a in _arms.arms:
+		a.rest = Vector3(signf(a.rest.x) * 1.25, a.rest.y * 0.75, -1.25)
 	_noise.frequency = 3.0
+
+
+func _process(_delta: float) -> void:
+	if beast and main:
+		_arms.visible = main.playing()
+
+
+## Голод победил. Держится, пока игрок не нажмёт «Я ЧЕЛОВЕК».
+func turn_beast() -> void:
+	beast = true
+	hunger = 100.0
+	_arms.visible = true
+	_arms.grow = 0.1
+	_arms.grow_speed = 2.5
+	Snd.sfx("m_growl", 5.0, 0.6)
+	Snd.sfx("bonecrack", 5.0, 0.8)
+	shake(0.6)
+	main.hud.fx.glitch = 0.6
+	main.hud.hint("УДАР ×10, но здоровье тает. Жми «Я ЧЕЛОВЕК», чтобы остановиться.", 4.0)
+
+
+func turn_human() -> void:
+	if not beast:
+		return
+	beast = false
+	hunger = 20.0
+	_arm_time = 0.0
+	_arms.visible = false
+	Hap.heavy()
+	main.hud.fx.glitch = 0.3
+	main.line("h_human", "Я человек.")
+
+
+## Голод растёт сам и от ударов. Зверь быстро теряет здоровье, человек медленно лечится.
+func hunger_tick(delta: float, rate: float) -> void:
+	if beast:
+		health = maxf(5.0, health - 8.0 * delta)
+		humanity = maxf(0.0, humanity - 6.0 * delta)
+		return
+	hunger = minf(100.0, hunger + rate * delta)
+	health = minf(100.0, health + 2.5 * delta)
+	humanity = minf(100.0, humanity + 3.0 * delta)
+	if hunger >= BEAST_AT:
+		turn_beast()
 
 
 ## «Стекло» фонарика с кольцами, чтобы пятно выглядело настоящим.
@@ -223,7 +272,9 @@ func attack() -> void:
 	attack_cd = 0.52 if combo == 3 else 0.32
 	Snd.sfx("whoosh", 3.0, randf_range(1.2, 1.5))
 	main.hud.slash(combo)
-	var dmg = 46.0 if combo == 3 else 28.0
+	var dmg = (46.0 if combo == 3 else 28.0) * (BEAST_MULT if beast else 1.0)
+	if beast:
+		_arms.strike(combo, position + dir() * 2.3 + Vector3(0, 1.2, 0), 0.4)
 	var hit = false
 	for g in _targets():
 		var to = g.position - position
@@ -242,7 +293,8 @@ func power() -> void:
 	if power_cd > 0.0 or hunger < 45.0:
 		return
 	power_cd = 5.0
-	hunger = maxf(0.0, hunger - 25.0)
+	if not beast:
+		hunger = maxf(0.0, hunger - 25.0)
 	humanity = maxf(0.0, humanity - 14.0)
 	_arm_time = 1.1
 	_arms.visible = true
@@ -263,7 +315,7 @@ func power() -> void:
 	var any = false
 	for g in _targets():
 		if is_instance_valid(g) and g.position.distance_to(position) < 4.6:
-			g.take_hit(110.0, position, 4.5)
+			g.take_hit(110.0 * (3.0 if beast else 1.0), position, 4.5)
 			any = true
 	if any:
 		main.hit_stop(0.14)
@@ -297,9 +349,8 @@ func update(delta: float) -> void:
 	_calm += delta
 	if _arm_time > 0.0:
 		_arm_time -= delta
-		if _arm_time <= 0.0:
+		if _arm_time <= 0.0 and not beast:
 			_arms.visible = false
-	holding = want_human and hunger > 0.0
 	var mv = move
 	var moving = not holding and mv.length() > 0.12
 	sprinting = want_sprint and moving and stamina > 1.0
@@ -327,9 +378,6 @@ func update(delta: float) -> void:
 	# здоровье понемногу восстанавливается вне боя
 	if _calm > 5.0 and health < 55.0:
 		health = minf(55.0, health + 5.0 * delta)
-	if holding:
-		hunger = maxf(0.0, hunger - 11.0 * delta)
-		humanity = minf(100.0, humanity + 2.0 * delta)
 	_apply_camera(delta)
 
 

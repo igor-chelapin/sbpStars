@@ -165,6 +165,11 @@ func begin(skip_intro: bool) -> void:
 	boss.face(start_pos)
 	boss.on_defeat = func(): main.boss_defeated()
 	main.boss = boss
+	# каждая смерть в этом бою делает её слабее: 15%, но не больше половины
+	if not skip_intro:
+		main.roof_deaths = 0
+	boss.max_hp *= maxf(0.5, 1.0 - 0.15 * main.roof_deaths)
+	boss.hp = boss.max_hp
 	objective = null
 	if skip_intro:
 		main.hud.fade_to(0.0, 0.8)
@@ -210,7 +215,7 @@ func _fight() -> void:
 	main.state = "play"
 	main.hud.set_mode("play")
 	main.goal("Останови её")
-	main.hud.hint("Уходи из красных кругов РЫВКОМ. После удара она открыта — бей!", 6.0)
+	main.hud.hint("Уходи из красных кругов РЫВКОМ. Светится жёлтым — открыта, бей! Голод даёт удар ×10.", 8.0)
 	main.boss.arms.grow_speed = 1.4
 	main.boss.start()
 

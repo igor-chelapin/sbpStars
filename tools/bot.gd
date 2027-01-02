@@ -151,6 +151,14 @@ func _play(delta: float) -> void:
 			enemy = g
 	if main.boss and is_instance_valid(main.boss) and not main.boss.chase and main.boss.state != "dead":
 		enemy = main.boss
+	if p.beast and p.health < 35.0:
+		main.hud._action("human", true)
+	if enemy != null and enemy == main.boss and "--dodge" in OS.get_cmdline_user_args():
+		var b = main.boss
+		var lead = 0.5 if b.state == "slam" else (0.45 if b.state == "sweep" else 0.45)
+		if b.state in ["slam", "sweep", "lunge_ready"] and b.t > lead:
+			p.move = Vector2(1, 0.4)
+			p.dodge()
 	if enemy != null:
 		goal = enemy.position
 		var d = enemy.position.distance_to(p.position)

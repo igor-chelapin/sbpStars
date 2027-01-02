@@ -309,6 +309,32 @@ func _run() -> void:
 		main.world._flash_left = 0.35
 		await at(Vector3(-5, 0, 7), -0.8, -0.05)
 		await shot("roof_wide", 3)
+	if want("kag"):
+		await chapter(10)
+		main.state = "cutscene"
+		main.hud.set_mode("cutscene")
+		var b = main.boss
+		b.arms.grow = 1.0
+		b.position = Vector3(0, 0, 2.0)
+		b.rotation.y = 0.0
+		for an in ["Idle", "Jog_Fwd", "Crouch_Idle", "Idle_Talking"]:
+			b.play(an, 0.0)
+			await look(Vector3(2.3, 1.5, 2.6), Vector3(0, 1.1, 2.0), 60.0)
+			await shot("k_side_" + an, 12)
+		await look(Vector3(0.9, 1.7, 4.3), Vector3(0, 1.1, 2.0), 60.0)
+		await shot("k_back", 4)
+		await look(Vector3(0.3, 1.5, -0.8), Vector3(0, 1.1, 2.0), 60.0)
+		b.arms.strike(0, Vector3(0.2, 0.1, -0.6), 1.2)
+		b.arms.strike(1, Vector3(-0.2, 0.1, -0.6), 1.2)
+		await shot("k_front_strike", 14)
+		b.position = Vector3(0, 0, 0)
+		b.face(Vector3(0, 0, 4))
+		main.hud.set_mode("play")
+		await at(Vector3(0, 0, 3.6), 0.0)
+		main.state = "play"
+		main.hud.boss_hp = 0.7
+		main.player.turn_beast()
+		await shot("k_beast", 22)
 	get_tree().quit(0)
 
 

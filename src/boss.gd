@@ -5,8 +5,8 @@ const Tentacles = preload("res://src/tentacles.gd")
 
 var world
 var main
-var hp := 1500.0
-var max_hp := 1500.0
+var hp := 3200.0
+var max_hp := 3200.0
 var state := "wait"
 var phase := 1
 var t := 0.0
@@ -38,6 +38,7 @@ func init(world_, main_, pos: Vector3, chase_ := false) -> void:
 	arms.position = Vector3(0, 1.12, 0.1)
 	add_child(arms)
 	arms.setup(6, 1.15, 0.095)
+	arms.attach(self, skeleton, "J_Bip_C_UpperChest")
 	arms.grow = 0.05
 	arms.grow_speed = 0.8
 	_light = OmniLight3D.new()
@@ -68,7 +69,9 @@ func take_hit(amount: float, _from: Vector3, push := 1.0) -> void:
 		return
 	var open = state == "recover" or state == "stagger"
 	var dmg = amount if open else amount * 0.5
-	hp -= dmg
+	# один удар не перескакивает через фазу
+	var floor_hp = max_hp * 0.6 if phase == 1 else (max_hp * 0.25 if phase == 2 else 0.0)
+	hp = maxf(hp - dmg, floor_hp - 1.0 if phase < 3 else 0.0)
 	_stagger_pool += dmg
 	var at = global_position + Vector3(0, 1.2, 0)
 	world.burst(at, Color(0.4, 0.0, 0.02), 22, 3.5, 0.5)
@@ -203,6 +206,10 @@ func _process(delta: float) -> void:
 	if _hiss <= 0.0 and state != "wait" and state != "dead":
 		_hiss = randf_range(3.0, 6.0)
 		Snd.sfx3d("m_breath" if randf() < 0.5 else "m_growl", world, global_position + Vector3.UP * 1.5, 6.0, 35.0, 1.35)
+	# открыта для удара: светится жёлтым
+	var open = state == "recover" or state == "stagger"
+	_light.light_color = Color(1.0, 0.75, 0.3) if open else Color(1.0, 0.1, 0.12)
+	_light.light_energy = 3.5 if open else 1.4
 	for m in _tele:
 		if is_instance_valid(m):
 			m.material_override.albedo_color.a = (0.65 if m.mesh is TorusMesh else 0.16) + 0.25 * absf(sin(t * 12.0))
@@ -281,7 +288,7 @@ func _process(delta: float) -> void:
 		"recover":
 			if t < 0.05:
 				play("Idle_Talking", 0.3, 0.6)
-			if t > (1.45 - phase * 0.18):
+			if t > (1.9 - phase * 0.15):
 				_cool = randf_range(0.3, 1.0) / haste
 				_stagger_pool = 0.0
 				_to("walk")
