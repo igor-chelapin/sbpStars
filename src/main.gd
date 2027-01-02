@@ -213,7 +213,7 @@ func _menu_buttons() -> void:
 	var m = hud.margins().x
 	var s = hud.screen()
 	var more = Save.chapter > 1
-	hud.add_button("go", "ПРОДОЛЖИТЬ" if more else "НАЧАТЬ", Rect2(m + 36, s.y - 232, 330, 62), true)
+	hud.add_button("go", "ПРОДОЛЖИТЬ: ГЛ. %d" % mini(Save.last(), CHAPTERS.size()) if more else "НАЧАТЬ", Rect2(m + 36, s.y - 232, 330, 62), true)
 	hud.add_button("chapters", "КАРТА ТАМБОВА", Rect2(m + 36, s.y - 156, 330, 52))
 	if more:
 		hud.add_button("new", "СНАЧАЛА", Rect2(m + 36, s.y - 90, 158, 48))
@@ -232,7 +232,7 @@ func _menu_camera() -> void:
 func open_map() -> void:
 	hud.set_mode("chapters")
 	if map_pick == 0:
-		map_pick = mini(Save.chapter, CHAPTERS.size())
+		map_pick = mini(Save.last(), CHAPTERS.size())
 	map_place = CHAPTERS[map_pick - 1][2]
 	Geo.start()
 	var s = hud.screen()
@@ -250,8 +250,16 @@ func open_map() -> void:
 func on_button(id: String) -> void:
 	match id:
 		"go":
-			start_chapter(mini(Save.chapter, CHAPTERS.size()))
+			start_chapter(mini(Save.last(), CHAPTERS.size()))
 		"new":
+			# первое нажатие только спрашивает
+			for b in hud.buttons:
+				if b.id == "new" and b.label != "СТЕРЕТЬ?":
+					b.label = "СТЕРЕТЬ?"
+					hud.hint("Весь прогресс сотрётся, главы закроются. Нажми ещё раз.", 4.0)
+					return
+			roof_deaths = 0
+			map_pick = 0
 			Save.new_game()
 			start_chapter(1)
 		"chapters":

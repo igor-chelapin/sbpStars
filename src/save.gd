@@ -31,6 +31,11 @@ func _ready() -> void:
 		cp = 5
 
 
+## Глава, в которую играли последней (а не самая дальняя открытая).
+func last() -> int:
+	return cp_ch if cp_ch > 0 else chapter
+
+
 func store() -> void:
 	var c = ConfigFile.new()
 	for k in ["chapter", "tapes", "kills", "visited", "haptics", "ending", "cp", "cp_ch"]:
@@ -44,7 +49,11 @@ func reach(n: int) -> void:
 	store()
 
 
+## Полный сброс: главы закрываются, точки, записи, отметки на карте и концовка стираются.
 func new_game() -> void:
+	chapter = 1
+	visited = {}
+	ending = ""
 	kills = 0
 	tapes = {}
 	cp = 0
