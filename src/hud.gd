@@ -39,6 +39,9 @@ var _stick_from := Vector2.ZERO
 var _stick_to := Vector2.ZERO
 var _look_id := -1
 var _held := {}      # палец -> кнопка
+var _human_id := -1  # палец на «Я ЧЕЛОВЕК»
+var _human_pos := Vector2.ZERO
+var _human_t := 0.0
 var _credits_y := 0.0
 
 # жесты
@@ -220,7 +223,7 @@ func _play_buttons() -> Array:
 		if p.hunger >= 45.0:
 			list.append(["power", Vector2(s.x - m - 220, s.y - 215), 46.0, "ГОЛОД"])
 		if p.beast:
-			list.append(["human", Vector2(s.x * 0.5, s.y - 70), 52.0, "Я ЧЕЛОВЕК"])
+			list.append(["human", _human_at(), 52.0, "Я ЧЕЛОВЕК"])
 	if main.can_dodge:
 		list.append(["dodge", Vector2(s.x - m - 235, s.y - 80), 46.0, "РЫВОК"])
 	if main.filters:
@@ -230,6 +233,25 @@ func _play_buttons() -> Array:
 	if main.torch_allowed:
 		list.append(["torch", Vector2(s.x - m - 22, 125), 30.0, "СВЕТ"])
 	return list
+
+
+## Кнопка вырывается из-под пальца, и чем ближе к победе, тем сильнее.
+func _human_at() -> Vector2:
+	var s = screen()
+	var k = main.player.human_p
+	var wide = (0.45 + 0.55 * k) * smoothstep(0.0, 0.12, k)
+	return Vector2(s.x * 0.5 + sin(_human_t * 1.5) * 125.0 * wide, s.y - 84 - (0.5 - 0.5 * cos(_human_t * 2.3)) * 46.0 * wide)
+
+
+func _human_tick(delta: float) -> void:
+	var p = main.player
+	if p == null or not p.beast:
+		_human_t = 0.0
+		return
+	p.holding = _human_id >= 0
+	p.grip = p.holding and _human_pos.distance_to(_human_at()) < 66.0
+	if p.grip:
+		_human_t += delta * (1.0 + p.human_p * 0.6)
 
 
 func _input(e: InputEvent) -> void:
@@ -274,6 +296,11 @@ func _press(id: int, pos: Vector2) -> void:
 	for b in _play_buttons():
 		if pos.distance_to(b[1]) <= b[2] + 12.0:
 			_held[id] = b[0]
+			if b[0] == "human":
+				_human_id = id
+				_human_pos = pos
+				Hap.tap()
+				return
 			_action(b[0], true)
 			# палец на кнопке справа тоже крутит камеру
 			if pos.x > screen().x * 0.5 and b[0] != "pause" and _look_id < 0:
@@ -293,6 +320,9 @@ func _drag(id: int, pos: Vector2, relative: Vector2) -> void:
 		_gest_drag(pos, relative)
 		return
 	if mode != "play" or main.player == null:
+		return
+	if id == _human_id:
+		_human_pos = pos
 		return
 	if id == _stick_id:
 		_stick_to = pos
@@ -314,6 +344,8 @@ func _release(id: int) -> void:
 			main.player.want_sprint = false
 	if id == _look_id:
 		_look_id = -1
+	if id == _human_id:
+		_human_id = -1
 	if _held.has(id):
 		_action(_held[id], false)
 		_held.erase(id)
@@ -324,6 +356,7 @@ func _release_all() -> void:
 	_stick_id = -1
 	_look_id = -1
 	_held.clear()
+	_human_id = -1
 	if main and main.player:
 		main.player.move = Vector2.ZERO
 		main.player.want_sprint = false
@@ -332,10 +365,6 @@ func _release_all() -> void:
 func _action(name_: String, down: bool) -> void:
 	var p = main.player
 	if p == null:
-		return
-	if name_ == "human":
-		if down:
-			p.turn_human()
 		return
 	if not down:
 		return
@@ -651,6 +680,7 @@ func _process(delta: float) -> void:
 		_gest_tick(d)
 		_mini_tick(d)
 	_credits_y += d * 38.0
+	_human_tick(d)
 	fx.blood = move_toward(fx.blood, 0.0, d * 0.9)
 	fx.flash = move_toward(fx.flash, 0.0, d * 2.5)
 	fx.glitch = move_toward(fx.glitch, 0.0, d * 0.8)
@@ -855,6 +885,11 @@ func _draw_play(s: Vector2, m: float, p) -> void:
 			tint = Color(1.0, 0.8, 0.3)
 		elif b[0] == "human":
 			tint = Color(0.55, 0.75, 1.0)
+			if _human_id >= 0 and not p.grip:       # палец соскользнул
+				tint = Color(1.0, 0.2, 0.15)
+				ui.draw_line(_human_pos, b[1], Color(1.0, 0.3, 0.25, 0.7), 3.0, true)
+			ui.draw_arc(b[1], b[2] + 10.0, -PI / 2, -PI / 2 + TAU * p.human_p, 48, tint, 8.0, true)
+			_text(f_ui, Vector2(b[1].x - 200, b[1].y - b[2] - 24.0), "НЕ ОТПУСКАЙ" if p.grip else ("ВЕДИ ПАЛЕЦ ЗА КНОПКОЙ" if _human_id >= 0 else "ЗАЖМИ И ДЕРЖИ"), 15, Color(1, 1, 1, 0.8), 400.0, HORIZONTAL_ALIGNMENT_CENTER)
 		_circle_button(b[1], b[2], b[3], tint, held or b[0] == "use")
 		if b[0] == "power" and p.power_cd > 0.0:
 			ui.draw_arc(b[1], b[2] - 5.0, -PI / 2, -PI / 2 + TAU * (p.power_cd / 5.0), 32, Color(0, 0, 0, 0.7), 9.0, true)

@@ -152,8 +152,12 @@ func _play(delta: float) -> void:
 			enemy = g
 	if main.boss and is_instance_valid(main.boss) and not main.boss.chase and main.boss.state != "dead":
 		enemy = main.boss
-	if p.beast and p.health < 35.0:
-		main.hud._action("human", true)
+	if main.hud._human_id == 9:
+		main.hud._human_pos = main.hud._human_at()
+		if not p.beast or not main.playing():
+			main.hud._human_id = -1
+	elif p.beast and p.health < 50.0:
+		main.hud._human_id = 9
 	if enemy != null and enemy == main.boss and "--dodge" in OS.get_cmdline_user_args():
 		var b = main.boss
 		var lead = 0.5 if b.state == "slam" else (0.45 if b.state == "sweep" else 0.45)

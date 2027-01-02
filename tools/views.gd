@@ -348,6 +348,47 @@ func _run() -> void:
 		print("MUSIC ", Snd._current, " playing=", Snd._music[Snd._active].playing)
 		main.on_button("menu")
 		print("MUSIC ", Snd._current)
+	if want("human"):
+		await chapter(10)
+		main.boss.position = Vector3(0, 0, -3)
+		main.hud.set_mode("play")
+		await at(Vector3(0, 0, 3.4), 0.0)
+		main.state = "play"
+		main.boss.state = "off"
+		var p = main.player
+		var H = main.hud
+		p.god = true
+		p.turn_beast()
+		# 1: короткое нажатие не должно помогать
+		await tap(1, H._human_at(), true)
+		await tap(1, H._human_at(), false)
+		await frames(5)
+		print("HUMAN tap: beast=", p.beast, " p=", snappedf(p.human_p, 0.01))
+		# 2: держать палец на месте — кнопка уходит
+		var fix = H._human_at()
+		await tap(1, fix, true)
+		var slipped = -1
+		for k in 240:
+			p.health = 90.0
+			await frames(1)
+			if not p.grip and slipped < 0 and k > 3: slipped = k
+			if not p.beast: break
+		print("HUMAN still finger: beast=", p.beast, " slipped at frame ", slipped)
+		await shot("slip", 2)
+		await tap(1, fix, false)
+		await frames(90)
+		# 3: вести палец за кнопкой, левой рукой идти
+		var z = p.position
+		await tap(0, Vector2(150, 450), true)
+		await drag(0, Vector2(150, 390), Vector2(0, -60))
+		await tap(1, H._human_at(), true)
+		var k2 = 0
+		while p.beast and k2 < 400:
+			k2 += 1
+			p.health = 90.0
+			await drag(1, H._human_at(), Vector2.ZERO)
+			if k2 == 45: await shot("hold", 2)
+		print("HUMAN follow: beast=", p.beast, " events=", k2, " moved=", snappedf(z.distance_to(p.position), 0.1), " holding=", p.holding)
 	get_tree().quit(0)
 
 

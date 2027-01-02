@@ -16,6 +16,10 @@ var want_sprint := false
 var beast := false              # голод взял верх: удар ×10, здоровье тает
 const BEAST_AT := 70.0
 const BEAST_MULT := 10.0
+const HUMAN_TIME := 3.2         # сколько держать «Я ЧЕЛОВЕК»
+var human_p := 0.0             # насколько уже взял себя в руки: 0..1
+var grip := false              # палец на кнопке и не соскользнул
+var _beat := 0.0
 var sprinting := false
 var holding := false
 var flash_on := true
@@ -96,6 +100,7 @@ func _process(_delta: float) -> void:
 ## Голод победил. Держится, пока игрок не нажмёт «Я ЧЕЛОВЕК».
 func turn_beast() -> void:
 	beast = true
+	human_p = 0.0
 	hunger = 100.0
 	_arms.visible = true
 	_arms.grow = 0.1
@@ -104,13 +109,16 @@ func turn_beast() -> void:
 	Snd.sfx("bonecrack", 5.0, 0.8)
 	shake(0.6)
 	main.hud.fx.glitch = 0.6
-	main.hud.hint("УДАР ×10, но здоровье тает. Жми «Я ЧЕЛОВЕК», чтобы остановиться.", 4.0)
+	main.hud.hint("УДАР ×10, но здоровье тает. ДЕРЖИ «Я ЧЕЛОВЕК» и не упусти кнопку.", 4.0)
 
 
 func turn_human() -> void:
 	if not beast:
 		return
 	beast = false
+	holding = false
+	grip = false
+	human_p = 0.0
 	hunger = 20.0
 	_arm_time = 0.0
 	_arms.visible = false
@@ -124,12 +132,28 @@ func hunger_tick(delta: float, rate: float) -> void:
 	if beast:
 		health = maxf(5.0, health - 8.0 * delta)
 		humanity = maxf(0.0, humanity - 6.0 * delta)
+		_hold_human(delta)
 		return
 	hunger = minf(100.0, hunger + rate * delta)
 	health = minf(100.0, health + 2.5 * delta)
 	humanity = minf(100.0, humanity + 3.0 * delta)
 	if hunger >= BEAST_AT:
 		turn_beast()
+
+
+## Взять себя в руки: держать кнопку, а она вырывается. Отпустил, упустил или получил удар — откат.
+func _hold_human(delta: float) -> void:
+	if grip:
+		human_p += delta / HUMAN_TIME
+		_beat -= delta
+		if _beat <= 0.0:
+			_beat = lerpf(0.55, 0.22, human_p)
+			Hap.buzz(30, 0.35 + human_p * 0.6)
+			Snd.sfx("heart", -2.0, 1.0 + human_p * 0.5)
+	else:
+		human_p = maxf(0.0, human_p - delta * 0.4)
+	if human_p >= 1.0:
+		turn_human()
 
 
 ## «Стекло» фонарика с кольцами, чтобы пятно выглядело настоящим.
@@ -334,7 +358,7 @@ func damage(amount: float, from: Vector3) -> bool:
 	main.hud.hurt_from(from)
 	Snd.sfx("flesh", 5.0)
 	Snd.sfx("breath_heavy", 2.0)
-	holding = false
+	human_p = maxf(0.0, human_p - 0.35)
 	if health <= 0.0:
 		health = 0.0
 		main.die()
@@ -354,8 +378,10 @@ func update(delta: float) -> void:
 		if _arm_time <= 0.0 and not beast:
 			_arms.visible = false
 	var mv = move
-	var moving = not holding and mv.length() > 0.12
-	sprinting = want_sprint and moving and stamina > 1.0
+	if holding:                 # пока борешься с собой, еле идёшь
+		mv = mv * 0.4
+	var moving = mv.length() > 0.05
+	sprinting = want_sprint and not holding and moving and stamina > 1.0
 	stamina = clampf(stamina + (-17.0 if sprinting else 20.0) * delta, 0.0, 100.0)
 	if dodge_t > 0.0:
 		dodge_t -= delta
