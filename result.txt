@@ -1,0 +1,14 @@
+** BUILD SUCCEEDED **
+total 285064
+drwxr-xr-x  12 runner  staff       384 Jan  2 11:43 .
+drwxr-xr-x   3 runner  staff        96 Jan  2 11:43 ..
+-rw-r--r--   1 runner  staff      9361 Jan  2 11:43 AppIcon60x60@2x.png
+-rw-r--r--   1 runner  staff     12123 Jan  2 11:43 AppIcon76x76@2x~ipad.png
+-rw-r--r--   1 runner  staff   1206696 Jan  2 11:43 Assets.car
+drwxr-xr-x   3 runner  staff        96 Jan  2 11:43 en.lproj
+-rw-r--r--   1 runner  staff      2028 Jan  2 11:43 Info.plist
+drwxr-xr-x   5 runner  staff       160 Jan  2 11:43 Launch Screen.storyboardc
+-rw-r--r--   1 runner  staff         8 Jan  2 11:43 PkgInfo
+-rw-r--r--   1 runner  staff       990 Jan  2 11:43 PrivacyInfo.xcprivacy
+-rwxr-xr-x   1 runner  staff  78359496 Jan  2 11:43 TambovGhoul
+-rw-r--r--   1 runner  staff  66344748 Jan  2 11:43 TambovGhoul.pck
