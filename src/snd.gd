@@ -7,7 +7,7 @@ const VARIANTS = {
 	"m_growl": 5, "m_hiss": 3, "m_roar": 4, "m_scream": 7, "m_sniff": 1, "metal_heavy": 3, "pickup": 2,
 	"slam": 4, "step_carpet": 4, "step_tile": 6, "step_water": 6, "sting_high": 6, "sting_low": 4,
 	"sting_mid": 3, "sting_mid2": 3, "stone": 2, "whoosh": 2,
-	"bell": 2,
+	"bell": 2, "phone_ring": 1,
 }
 
 var danger := 0.0

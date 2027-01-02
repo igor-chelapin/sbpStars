@@ -44,7 +44,7 @@ func hear(p: Vector3, volume: float) -> void:
 	if not awake or volume < 0.05:
 		return
 	var d = Vector2(p.x - position.x, p.z - position.z).length()
-	if d > volume * 21.0:
+	if d > volume * 15.0:
 		return
 	goal = p
 	anger = clampf(anger + volume * 0.5, 0.0, 1.0)
@@ -85,12 +85,12 @@ func _process(delta: float) -> void:
 				play("Zombie_Idle", 0.3)
 				Snd.sfx3d("m_sniff", world, position + Vector3.UP * 1.7, 12.0, 30.0, 0.7)
 		"hunt":
-			_go(goal, 4.5 if mad else 4.7, delta, "Sprint", 0.95)
+			_go(goal, 4.5 if mad else 4.2, delta, "Sprint", 0.95)
 			if d < 1.25:
 				state = "strike"
 				t = 0.0
 				play("Melee_Hook", 0.05, 1.4, true)
-				p.damage(38.0, position)
+				p.damage(28.0, position)
 				Snd.sfx("m_roar", 8.0, 0.8)
 				main.hud.fx.glitch = 0.8
 			elif _near():

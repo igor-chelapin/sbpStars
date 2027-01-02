@@ -190,6 +190,6 @@ func _play(delta: float) -> void:
 		p.yaw = lerp_angle(p.yaw, atan2(-to.x, -to.z), minf(1.0, delta * 8.0))
 		p.pitch = 0.0
 		p.move = Vector2(0, -1)
-		p.want_sprint = main.chapter >= 4
+		p.want_sprint = main.chapter >= 4 and not "--quiet" in OS.get_cmdline_user_args()
 	else:
 		p.move = Vector2.ZERO

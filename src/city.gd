@@ -35,8 +35,13 @@ func city(name_: String, radius := 190.0, opts := {}) -> void:
 	bounds = Rect2(-radius, -radius, radius * 2.0, radius * 2.0)
 	_city_ground(tex, opts.get("path_tex", "cobble"))
 	for b in map.buildings:
+		# киоски и пристройки прямо перед входом не нужны
+		if opts.has("keep_clear") and b.a < 400 and _pt(b.p[0]).distance_to(opts.keep_clear) < 42.0:
+			continue
 		_building(b, opts)
 	for f in map.fences:
+		if opts.get("no_fences", false):
+			break
 		if opts.get("fence", "") == "iron":
 			_iron_fence(f)
 		else:
@@ -95,6 +100,9 @@ const STYLES := {
 	"woodblue": ["planks2", Color(0.45, 0.62, 0.9), 1.8, 0.0],
 	"mall": ["metal", Color(0.75, 0.75, 0.8), 4.0, 0.0],
 	"garage": ["brickred", Color(0.5, 0.45, 0.45), 2.0, 0.0],
+	"stone": ["stonep", Color(0.95, 0.88, 0.74), 2.6, 0.0],
+	"whitep": ["paintw", Color(1.05, 1.05, 1.05), 3.2, 1.0],
+	"greyp": ["paintw", Color(0.62, 0.63, 0.66), 3.2, 1.0],
 	"church": ["plaster4", Color(1.0, 0.98, 0.94), 3.0, 0.0],
 }
 
@@ -202,7 +210,7 @@ func _building(b: Dictionary, opts: Dictionary) -> void:
 		return
 	var small: bool = b.l == 1 and b.a < 330
 	var style: String = opts.get("styles", {}).get(b.h, _style(b, small))
-	var mall: bool = style == "mall"
+	var mall: bool = style in ["mall", "stone", "whitep", "greyp"]
 	var fh = 4.6 if mall else (2.4 if small else 2.8)
 	var h = b.l * fh + (0.9 if not small else 0.55)
 	if b.n == "Колокольня":
@@ -215,8 +223,8 @@ func _building(b: Dictionary, opts: Dictionary) -> void:
 		return
 	var seed_ = rng.randf() * 50.0
 	var m = facade_mat(style)
-	var glass = facade_mat(style, true) if mall else m
-	var wins = style != "garage"
+	var glass = facade_mat(style, true) if style == "mall" else m
+	var wins = not style in ["garage", "stone", "whitep", "greyp"]
 	var n = pts.size()
 	for i in n:
 		var a = pts[i]
@@ -239,7 +247,7 @@ func _building(b: Dictionary, opts: Dictionary) -> void:
 			if a.distance_to(c) > 0.5:
 				var mid = (a + c) * 0.5
 				box(Vector3(mid.x, h + 0.15, mid.y), Vector3(a.distance_to(c), 0.5, 0.3), cap, false, 2.0, -(c - a).angle())
-	if mall and b.n != "":
+	if mall and b.n != "" and not opts.get("no_signs", false):
 		_sign(b.n, pts, h)
 
 

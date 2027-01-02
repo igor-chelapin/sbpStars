@@ -14,6 +14,7 @@ var tv_light: OmniLight3D
 var tv_eyes: Array = []
 var fridge_door: Node3D
 var fridge_light: OmniLight3D
+var _fridge_fill: OmniLight3D
 var front_door: Node3D
 var reflection: Node3D
 var ghost: Node3D
@@ -188,20 +189,23 @@ func _kitchen() -> void:
 	var white = pbr("plaster4", Color(0.85, 0.86, 0.84), 0.5)
 	var wood = pbr("wood", Color(0.55, 0.42, 0.3))
 	# холодильник «Саратов»
-	var inner = color_mat(Color(0.5, 0.52, 0.52), 0.35)
+	var inner = color_mat(Color(0.34, 0.36, 0.37), 0.35)
 	box(Vector3(-3.87, 0.8, -3.9), Vector3(0.05, 1.6, 0.66), inner, false)
 	for z in [-4.21, -3.59]:
-		box(Vector3(-3.58, 0.8, z), Vector3(0.62, 1.6, 0.04), white)
+		box(Vector3(-3.58, 0.8, z), Vector3(0.62, 1.6, 0.04), color_mat(Color(0.66, 0.67, 0.65), 0.3))
+		box(Vector3(-3.6, 0.8, z + (0.022 if z < -4.0 else -0.022)), Vector3(0.55, 1.5, 0.004), inner)
 	for y in [0.06, 1.57]:
-		box(Vector3(-3.58, y, -3.9), Vector3(0.62, 0.08, 0.66), white)
+		box(Vector3(-3.58, y, -3.9), Vector3(0.62, 0.08, 0.66), color_mat(Color(0.66, 0.67, 0.65), 0.3))
 	add_wall(-3.9, -4.23, -3.27, -3.57, false)
+	# решётчатые полки
+	var wire = color_mat(Color(0.6, 0.62, 0.64), 0.2, 0.9)
 	for y in [0.45, 0.82, 1.2]:
-		box(Vector3(-3.6, y, -3.9), Vector3(0.5, 0.015, 0.58), color_mat(Color(0.55, 0.6, 0.62), 0.15, 0.3))
-	rod(Vector3(-3.55, 0.88, -4.08), Vector3(-3.5, 0.88, -3.72), 0.055, 0.055, color_mat(Color(0.35, 0.06, 0.05), 0.35), 10)
-	rod(Vector3(-3.55, 0.47, -3.9), Vector3(-3.55, 0.68, -3.9), 0.14, 0.14, color_mat(Color(0.12, 0.2, 0.32), 0.25, 0.4), 14)
-	rod(Vector3(-3.5, 1.21, -4.05), Vector3(-3.5, 1.38, -4.05), 0.05, 0.05, color_mat(Color(0.5, 0.48, 0.42), 0.15), 10)
-	for i in 4:
-		rod(Vector3(-3.5, 1.215, -3.86 + i * 0.065), Vector3(-3.5, 1.27, -3.86 + i * 0.065), 0.026, 0.012, color_mat(Color(0.6, 0.42, 0.3), 0.5), 7)
+		box(Vector3(-3.6, y, -3.9), Vector3(0.5, 0.006, 0.58), color_mat(Color(0.7, 0.78, 0.8, 0.25), 0.05, 0.3))
+		for k in 12:
+			rod(Vector3(-3.85, y - 0.004, -4.17 + k * 0.049), Vector3(-3.35, y - 0.004, -4.17 + k * 0.049), 0.003, 0.003, wire, 4)
+		for x in [-3.85, -3.35]:
+			rod(Vector3(x, y, -4.18), Vector3(x, y, -3.62), 0.005, 0.005, wire, 5)
+	_food()
 	fridge_door = Node3D.new()
 	fridge_door.position = Vector3(-3.25, 0.85, -4.23)
 	add_child(fridge_door)
@@ -236,6 +240,78 @@ func _kitchen() -> void:
 	box(Vector3(-4.0, 1.6, -2.4), Vector3(0.04, 0.9, 1.1), glow_mat(Color(0.2, 0.28, 0.55), 0.4))
 	box(Vector3(-3.97, 1.6, -2.4), Vector3(0.04, 0.95, 0.06), white)
 	box(Vector3(-3.97, 1.6, -2.4), Vector3(0.04, 0.06, 1.16), white)
+
+
+## Еда: модели Poly Haven (CC0), колбаса и яйца свои.
+func _dish(file: String, node: String, p: Vector3, yaw := 0.0, size := 1.0) -> void:
+	var n = load("res://assets/food/%s/%s.gltf" % [file, file]).instantiate()
+	for c in n.get_children():
+		if node != "" and c.name != node:
+			n.remove_child(c)
+			c.free()
+		elif node != "":
+			c.position = Vector3.ZERO
+	n.position = p
+	n.rotation.y = yaw
+	n.scale = Vector3.ONE * size
+	add_child(n)
+
+
+func _food() -> void:
+	# верх: молоко, яйца, лимон
+	_dish("long_life_food", "long_life_food_milk", Vector3(-3.68, 1.206, -4.08), 1.3)
+	_dish("lemon", "", Vector3(-3.5, 1.258, -3.7), 0.6)
+	_dish("food_apple_01", "", Vector3(-3.62, 1.206, -3.72), 0.3)
+	_dish("food_apple_01", "", Vector3(-3.72, 1.206, -3.79), 2.1, 0.92)
+	var carton = pbr("cardboard", Color(0.75, 0.72, 0.66), 0.95)
+	box(Vector3(-3.5, 1.222, -3.95), Vector3(0.13, 0.035, 0.2), carton, false, 0.4)
+	for i in 6:
+		var e = SphereMesh.new()
+		e.radius = 0.021
+		e.height = 0.056
+		e.radial_segments = 14
+		e.rings = 8
+		mesh(e, Vector3(-3.53 + (i % 2) * 0.06, 1.25, -4.01 + (i / 2) * 0.06), color_mat([Color(0.72, 0.5, 0.36), Color(0.78, 0.6, 0.46), Color(0.8, 0.76, 0.7)][i % 3], 0.45))
+	# середина: колбаса на доске, консервы, лук
+	_sausage(Vector3(-3.5, 0.856, -3.86))
+	_dish("russian_food_cans_01", "russian_food_cans_01_can_fish", Vector3(-3.7, 0.826, -4.1), 0.8)
+	_dish("russian_food_cans_01", "russian_food_cans_01_can_cond", Vector3(-3.6, 0.826, -4.12), 2.0)
+	_dish("yellow_onion", "", Vector3(-3.72, 0.826, -3.7), 0.4)
+	# низ: кастрюля с супом, банки
+	_dish("pot_enamel_01", "", Vector3(-3.6, 0.456, -3.84), 0.5, 1.45)
+	_dish("long_life_food", "long_life_food_tomatoes", Vector3(-3.5, 0.456, -4.11), 0.4)
+	_dish("long_life_food", "long_life_food_beans", Vector3(-3.66, 0.456, -4.12), 1.4)
+	# на дне: лук и бутылки
+	_dish("yellow_onion", "", Vector3(-3.5, 0.1, -3.75), 1.4)
+	_dish("yellow_onion", "", Vector3(-3.58, 0.1, -3.7), 2.8, 0.9)
+	_dish("wine_bottles_01", "wine_bottles_01_bordeaux", Vector3(-3.6, 0.1, -4.05), 1.0)
+	_dish("wine_bottles_01", "wine_bottles_01_alsace", Vector3(-3.7, 0.1, -3.97), 1.9)
+
+
+## Варёно-копчёная колбаса с хвостиком, отрезанные ломтики и нож.
+func _sausage(p: Vector3) -> void:
+	box(p - Vector3(0, 0.022, 0), Vector3(0.2, 0.014, 0.34), pbr("wood", Color(0.9, 0.7, 0.5)), false, 0.5)
+	var skin = color_mat(Color(0.24, 0.045, 0.03), 0.38)
+	var r = 0.03
+	var o = p + Vector3(-0.02, r - 0.014, -0.15)
+	var prof = [[0.0, 0.006], [0.012, 0.018], [0.03, 0.027], [0.055, 0.03], [0.1, 0.0295], [0.15, 0.0305], [0.19, 0.03]]
+	for i in prof.size() - 1:
+		rod(o + Vector3(0, 0, prof[i][0]), o + Vector3(0, 0, prof[i + 1][0]), prof[i][1], prof[i + 1][1], skin, 16)
+	rod(o + Vector3(0, 0, 0.004), o + Vector3(0.01, 0.006, -0.03), 0.006, 0.003, color_mat(Color(0.7, 0.66, 0.55), 0.9), 6)
+	var cut = StandardMaterial3D.new()
+	cut.albedo_texture = load("res://assets/tex/salami.png")
+	cut.albedo_color = Color(0.85, 0.85, 0.85)
+	cut.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	cut.roughness = 0.35
+	cut.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var q = QuadMesh.new()
+	q.size = Vector2(0.061, 0.061)
+	mesh(q, o + Vector3(0, 0, 0.191), cut)
+	for i in 4:
+		var s = mesh(q, p + Vector3(-0.03 + i * 0.012, -0.009 + i * 0.004, 0.075 + i * 0.022), cut)
+		s.rotation = Vector3(-PI / 2 + 0.16, 0.3 * i, 0)
+	box(p + Vector3(0.065, -0.01, 0.03), Vector3(0.018, 0.002, 0.15), color_mat(Color(0.7, 0.72, 0.75), 0.15, 0.95), false, 1.0, 0.1)
+	box(p + Vector3(0.056, -0.006, -0.085), Vector3(0.016, 0.014, 0.09), color_mat(Color(0.06, 0.04, 0.03), 0.5), false, 1.0, 0.1)
 
 
 func _bathroom() -> void:
@@ -347,7 +423,8 @@ func _lights() -> void:
 	omni(Vector3(-1.8, 2.4, -2.6), Color(1.0, 0.65, 0.35), 0.8, 4.5, false, true)
 	omni(Vector3(2.0, 2.4, -3.2), Color(0.75, 0.9, 1.0), 1.0, 4.2)
 	mirror_light = omni(Vector3(2.0, 2.4, 2.0 * MIRROR_Z + 3.2), Color(0.75, 0.9, 1.0), 1.0, 4.2)
-	fridge_light = omni(Vector3(-3.45, 1.45, -3.9), Color(1.0, 0.93, 0.75), 0.0, 2.6)
+	_fridge_fill = omni(Vector3(-2.95, 1.25, -3.85), Color(1.0, 0.95, 0.85), 0.0, 1.6)
+	fridge_light = omni(Vector3(-3.36, 1.42, -3.9), Color(1.0, 0.95, 0.82), 0.0, 2.6)
 	omni(Vector3(5.6, 2.4, 0.0), Color(0.75, 1.0, 0.8), 1.2, 4.5, false, true)
 
 
@@ -360,13 +437,49 @@ func _extras() -> void:
 	phone_node = Node3D.new()
 	phone_node.position = Vector3(-3.6, 0.86, 0.62)
 	add_child(phone_node)
-	var red = color_mat(Color(0.4, 0.03, 0.03), 0.3, 0.1)
-	var b = BoxMesh.new()
-	b.size = Vector3(0.24, 0.1, 0.2)
-	mesh(b, Vector3.ZERO, red, phone_node)
-	var tube = BoxMesh.new()
-	tube.size = Vector3(0.28, 0.05, 0.06)
-	mesh(tube, Vector3(0, 0.09, 0), red, phone_node)
+	# дисковый аппарат: корпус, трубка (второй ребёнок — её поднимают), диск
+	var red = color_mat(Color(0.42, 0.03, 0.03), 0.22, 0.1)
+	var b = CylinderMesh.new()
+	b.top_radius = 0.105
+	b.bottom_radius = 0.165
+	b.height = 0.11
+	b.radial_segments = 4
+	b.rings = 1
+	mesh(b, Vector3.ZERO, red, phone_node).rotation.y = PI / 4
+	var tube = Node3D.new()
+	tube.position = Vector3(0, 0.09, 0)
+	phone_node.add_child(tube)
+	var grip = CapsuleMesh.new()
+	grip.radius = 0.017
+	grip.height = 0.24
+	mesh(grip, Vector3(-0.05, 0.022, 0), red, tube).rotation.x = PI / 2
+	for z in [-0.1, 0.1]:
+		var cup = CylinderMesh.new()
+		cup.top_radius = 0.024
+		cup.bottom_radius = 0.034
+		cup.height = 0.045
+		mesh(cup, Vector3(-0.05, 0.0, z), red, tube)
+	var dial = Node3D.new()
+	dial.position = Vector3(0.112, 0.018, 0)
+	dial.rotation.z = -1.18
+	phone_node.add_child(dial)
+	var disk = CylinderMesh.new()
+	disk.top_radius = 0.06
+	disk.bottom_radius = 0.064
+	disk.height = 0.012
+	mesh(disk, Vector3.ZERO, color_mat(Color(0.72, 0.7, 0.64), 0.3), dial)
+	for k in 10:
+		var hole = CylinderMesh.new()
+		hole.top_radius = 0.0085
+		hole.bottom_radius = 0.0085
+		hole.height = 0.014
+		var g = 0.9 + k * 0.5
+		mesh(hole, Vector3(cos(g) * 0.044, 0.001, sin(g) * 0.044), color_mat(Color(0.03, 0.03, 0.03), 0.6), dial)
+	var hub = CylinderMesh.new()
+	hub.top_radius = 0.022
+	hub.bottom_radius = 0.024
+	hub.height = 0.018
+	mesh(hub, Vector3.ZERO, red, dial)
 	box(Vector3(2.9, 1.6, 0.9), Vector3(0.45, 0.6, 0.08), pbr("metal", Color(0.6, 0.6, 0.62), 0.5, 0.4))
 	box(Vector3(3.55, 1.3, 1.5), Vector3(0.35, 1.3, 0.25), color_mat(Color(0.06, 0.06, 0.09), 0.95))
 	# отрывной календарь
@@ -393,6 +506,7 @@ func _extras() -> void:
 		var l = label3d(t[0], t[1], t[2], t[3], Color(0.5, 0.02, 0.02))
 		l.visible = false
 		scribbles.append(l)
+	commit()
 
 
 func begin(_retry: bool) -> void:
@@ -676,7 +790,8 @@ func _fridge() -> void:
 	fridge_light.light_energy = 0.9
 	main.player.cam_free = true
 	main.player.torch.visible = false
-	await main.cam_move(Vector3(-2.55, 1.35, -3.6), Vector3(-3.6, 0.98, -3.9), 0.9)
+	_fridge_fill.light_energy = 0.8
+	await main.cam_move(Vector3(-2.86, 1.32, -3.88), Vector3(-3.62, 0.9, -3.9), 0.9)
 	if g != main.gen: return
 	main.thought("Колбаса. Вчерашний суп. Так вкусно пахло раньше...")
 	await main.wait(2.2)
@@ -699,6 +814,7 @@ func _fridge() -> void:
 	main.hud.fx.wobble = 0.0
 	main.hud.fx.hunger = 0.25
 	create_tween().tween_property(fridge_door, "rotation:y", 0.0, 0.4)
+	_fridge_fill.light_energy = 0.0
 	fridge_light.light_energy = 0.0
 	Snd.sfx("slam", -4.0)
 	main.player.torch.visible = true
@@ -920,10 +1036,9 @@ func update(delta: float) -> void:
 	if _ring >= 0.0:
 		_ring -= delta
 		if _ring <= 0.0:
-			_ring = 2.6
-			for i in 2:
-				Snd.sfx3d("click", self, Vector3(-3.6, 0.9, 0.6), 12.0, 30.0, 2.4)
-			Hap.phone()
+			_ring = 3.6
+			Snd.sfx3d("phone_ring", self, Vector3(-3.6, 0.9, 0.6), 10.0, 40.0)
+			Hap.pattern([[380, 0.55, 30], [380, 0.55, 30], [330, 0.5, 0]])
 	var p = main.player
 	if p == null or reflection == null:
 		return

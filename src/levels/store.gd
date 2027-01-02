@@ -18,45 +18,66 @@ var fuse_nodes := {}
 func build() -> void:
 	step_sound = "step_tile"
 	C = 2.8
-	H = 5.2
+	H = 7.0
 	MAP = [
 		"##################################",
-		"#......#.....S...S...S.......#...#",
-		"#.R....#..S..S.B.S...S..S....#.K.#",
-		"#......#..S..S...S.T.S..S....#...#",
-		"#......#..S..S...S...S..S....##.##",
-		"####.###..S......S......S........#",
-		"#.........S..S.......S.......SSS.#",
-		"#....S.......S...S...S..S........#",
-		"#....S....S..S...S......S....SSS.#",
-		"#....S....S......S...S..S........#",
-		"#.........S..S.......S..S..SSSSS.#",
-		"#..x......S..S...S...S...........#",
-		"#....S.......S...S...S..S...x....#",
-		"#....S....S......S......S..SSSSS.#",
-		"#....S....S..S...S...S..S........#",
-		"#.........S..S.......S.....FFF...#",
+		"#......#.....................#...#",
+		"#.R....#.S..S..S..S..S..S....#.K.#",
+		"#......#.S..S.BS..S..S..S....#...#",
+		"#......#.S..S..S..S..S..S....##.##",
+		"####.###.S..S..S..S.TS..S........#",
+		"#........S..S..S..S..S..S...f....#",
+		"#........S..S..S..S..S..S...f....#",
+		"#...S.......................f....#",
+		"#...S............x..........f....#",
+		"#...S....S..S..S..S..S..S...f....#",
+		"#...S..x.S..S..S..S..S..S...f....#",
+		"#...S....S..S..S..S..S..S........#",
+		"#...S....S..S..S..S..S..S...x....#",
+		"#........S..S..S..S..S..S..F.....#",
+		"#........S..S..S..S..S...........#",
 		"#......x.........x...............#",
-		"#SS.SS.SS.SS.SS.SS.SS.SS..#####.##",
-		"#........................,#...#..#",
+		"#.........................#####.##",
+		"#.........................#...#..#",
 		"#...P....................E#.O.M..#",
 		"#.........................#...#..#",
 		"##################################",
 	]
-	tex.floor = "wtile"
-	tex.floor_uv = 2.8
-	tex.floor_tint = Color(0.72, 0.72, 0.7)
-	lamp_dead = 0.5
-	build_mall(0.032, 0.85)
+	tex.floor = "porc"
+	tex.floor_uv = 1.2
+	tex.floor_tint = Color(0.48, 0.49, 0.5)
+	tex.wall = "paintw"
+	tex.wall_tint = Color(0.5, 0.52, 0.53)
+	tex.ceil = "corr"
+	tex.ceil_tint = Color(0.3, 0.31, 0.33)
+	lamp_dead = 0.4
+	lamp_y = 5.3
+	lamp_size = Vector3(0.16, 0.08, 2.7)
+	lamp_every = 2
+	build_mall(0.022, 1.0)
+	trusses(5.6, 5.6)
 	for d in DEPTS:
 		hang_sign(DEPTS[d], mark(d))
 	hang_sign("МЯСО", at(31, 16))
 	hang_sign("КАССЫ", at(12, 18.4))
 	hang_sign("ОХРАНА", at(28, 16.2), 0.0, Color(1.0, 0.8, 0.4))
-	# касса и штора
+	# кассы в ряд, штора выхода
 	var steel = pbr("corr", Color(0.5, 0.52, 0.55), 0.6, 0.5)
-	for i in 6:
-		box(at(3.0 + i * 3.4, 19.4) + Vector3(0, 0.45, 0), Vector3(0.8, 0.9, 2.2), color_mat(Color(0.2, 0.21, 0.23), 0.4, 0.3), true)
+	for i in 7:
+		_checkout(at(3.0 + i * 3.0, 17.6), i + 1)
+	# красный пояс с плакатами над кассами и хлебная стена
+	for i in 8:
+		box(at(2.5 + i * 2.9, 16.9) + Vector3(0, 4.3, 0), Vector3(2.4, 1.5, 0.05), color_mat([Color(0.55, 0.02, 0.03), Color(0.75, 0.7, 0.6), Color(0.1, 0.3, 0.12)][i % 3], 0.6))
+	for i in 7:
+		box(at(9.0 + i * 2.6, 1) + Vector3(0, 1.0, -0.9), Vector3(5.0, 2.0, 0.7), pbr("pwood", Color(0.75, 0.55, 0.38)), true)
+	# поддоны с товаром на центральном проходе
+	for q in [[11, 9], [14, 8], [20, 9], [23, 8]]:
+		var o = at(q[0], q[1])
+		box(o + Vector3(0, 0.07, 0), Vector3(1.2, 0.14, 1.0), pbr("pwood", Color(0.7, 0.55, 0.4)), true)
+		for y in 3:
+			box(o + Vector3(rng.randf_range(-0.04, 0.04), 0.34 + y * 0.4, 0), Vector3(1.1 - y * 0.12, 0.38, 0.9), pbr("cardboard", GOODS[(y + q[0]) % GOODS.size()] * 1.7, 0.8), false, 1.0, rng.randf_range(-0.06, 0.06))
+	for q in [[5.6, 19.8], [5.9, 19.8], [6.2, 19.8], [8.6, 15.9], [16.2, 9.2]]:
+		_cart(at(q[0], q[1]), 0.0 if q[1] > 19 else 1.1)
 	# щитовая, охрана
 	box(at(2, 1) + Vector3(0, 1.2, -C * 0.5 + 0.2), Vector3(1.8, 2.0, 0.3), pbr("metal", Color(0.5, 0.55, 0.5), 0.5, 0.5))
 	box(at(28, 20) + Vector3(0, 0.75, 0.9), Vector3(4.6, 0.1, 0.9), pbr("wood", Color(0.5, 0.4, 0.3)), true)
@@ -82,11 +103,44 @@ func build() -> void:
 		mi.rotation.y = PI
 		monitors.append(mi)
 	omni(at(28, 19) + Vector3(0, 1.8, 0.6), Color(0.5, 0.7, 1.0), 1.0, 5.0, false, true)
+	put_labels()
 	_meat()
 	_glass()
 	start_pos = mark("P")
 	start_yaw = 0.0
 	build_astar()
+
+
+## Касса: лента, стойка, номер на столбике.
+func _checkout(p: Vector3, number: int) -> void:
+	var grey = color_mat(Color(0.5, 0.52, 0.55), 0.4, 0.3)
+	box(p + Vector3(0, 0.42, 0), Vector3(0.75, 0.84, 3.2), grey, true)
+	box(p + Vector3(0, 0.86, -0.5), Vector3(0.55, 0.03, 2.0), color_mat(Color(0.03, 0.03, 0.035), 0.7))
+	box(p + Vector3(0, 0.3, 0), Vector3(0.78, 0.16, 3.22), color_mat(Color(0.5, 0.02, 0.03), 0.4))
+	box(p + Vector3(0.1, 1.15, 0.75), Vector3(0.4, 0.34, 0.06), color_mat(Color(0.05, 0.05, 0.06), 0.2, 0.4))
+	box(p + Vector3(0.55, 0.9, 1.0), Vector3(0.45, 1.8, 0.05), color_mat(Color(0.3, 0.32, 0.34), 0.4))
+	rod(p + Vector3(-0.3, 0.8, 1.4), p + Vector3(-0.3, 2.5, 1.4), 0.025, 0.025, grey, 6)
+	box(p + Vector3(-0.3, 2.65, 1.4), Vector3(0.36, 0.36, 0.14), glow_mat(Color(0.9, 0.1, 0.08), 0.7) if number % 3 else color_mat(Color(0.2, 0.2, 0.2)))
+	_labels.append([str(number), p + Vector3(-0.3, 2.65, 1.48), 0.0, false])
+
+
+## Тележка.
+func _cart(p: Vector3, yaw: float) -> void:
+	var b = Basis(Vector3.UP, yaw)
+	var wire = color_mat(Color(0.55, 0.57, 0.6), 0.3, 0.9)
+	for s in [-0.25, 0.25]:
+		rod(p + b * Vector3(s, 0.12, -0.4), p + b * Vector3(s, 0.12, 0.4), 0.014, 0.014, wire, 5)
+		rod(p + b * Vector3(s, 0.12, 0.4), p + b * Vector3(s, 1.0, 0.5), 0.014, 0.014, wire, 5)
+		for k in 5:
+			rod(p + b * Vector3(s, 0.45 + k * 0.11, -0.45 - k * 0.02), p + b * Vector3(s, 0.45 + k * 0.11, 0.42 + k * 0.015), 0.006, 0.006, wire, 4)
+		for z in [-0.35, 0.35]:
+			rod(p + b * Vector3(s - 0.02, 0.06, z), p + b * Vector3(s + 0.02, 0.06, z), 0.06, 0.06, color_mat(Color(0.03, 0.03, 0.03)), 8)
+	for k in 5:
+		rod(p + b * Vector3(-0.25, 0.45 + k * 0.11, -0.45), p + b * Vector3(0.25, 0.45 + k * 0.11, -0.45), 0.006, 0.006, wire, 4)
+	for k in 6:
+		rod(p + b * Vector3(-0.25 + k * 0.1, 0.45, -0.45), p + b * Vector3(-0.25 + k * 0.1, 0.45, 0.42), 0.006, 0.006, wire, 4)
+	rod(p + b * Vector3(-0.28, 1.0, 0.5), p + b * Vector3(0.28, 1.0, 0.5), 0.025, 0.025, color_mat(Color(0.5, 0.02, 0.03)), 6)
+	add_wall(p.x - 0.35, p.z - 0.45, p.x + 0.35, p.z + 0.45, false)
 
 
 func load_static() -> ShaderMaterial:
@@ -160,7 +214,7 @@ func begin(_retry: bool) -> void:
 		if cp >= 4:
 			_powered()
 	# бутылки, чтобы отвлекать
-	for p in [at(8, 6), at(22, 9), at(27, 14), at(4, 15)]:
+	for p in [at(8, 6), at(22, 9), at(26, 12), at(2, 15)]:
 		_bottles(p)
 
 
@@ -216,7 +270,7 @@ func _fuse_hunt(have: int) -> void:
 		i += 1
 		if i <= have:
 			continue
-		var p: Vector3 = mark(d) + (Vector3(C * 1.4, 0, 0) if d == "F" else Vector3.ZERO)
+		var p: Vector3 = mark(d) + Vector3.ZERO
 		var n = Node3D.new()
 		n.position = p + Vector3(0, 0.3, 0)
 		add_child(n)

@@ -21,6 +21,9 @@ const CHAPTERS = [
 	["Крыша", "Выше только она.", "home"],
 ]
 
+# главы в торговых центрах начинаются на улице
+const OUTSIDE = {4: "ashan", 5: "rio", 6: "akva", 7: "karusel"}
+
 const CREDITS = [
 	"#ТАМБОВСКИЙ ГУЛЬ",
 	"версия 0.3 · игра для своих",
@@ -41,6 +44,7 @@ const CREDITS = [
 	"Персонажи: образцы VRoid Studio, pixiv (CC0)",
 	"Анимации: Universal Animation Library 1 и 2, Quaternius (CC0)",
 	"Текстуры: ambientCG (CC0)",
+	"Еда в холодильнике: Poly Haven (CC0)",
 	"Звуки ужаса: Little Robot Sound Factory, CC-BY 3.0",
 	"Шаги: congusbongus, CC-BY 3.0",
 	"Звуки: Kenney, rubberduck, Ogrebane, psychhead_, Independent.nu (CC0)",
@@ -67,6 +71,7 @@ var filters := false
 var can_throw := false
 var focus_spot := {}           # место перед игроком, с которым можно что-то сделать
 var roof_deaths := 0
+var inside := false             # уже вошёл в торговый центр с улицы
 var checkpoint := 0            # откуда продолжать главу после смерти
 var map_place := ""
 var map_pick := 0
@@ -377,13 +382,16 @@ func start_chapter(n: int, retry := false) -> void:
 			return
 	_clear()
 	var g = gen
+	var entered = inside
+	inside = false
 	chapter = n
 	state = "card"
 	hud.set_mode("none")
 	hud.fx.fade = 1.0
 	Snd.music("", 0.8)
 	Snd.rain(false)
-	hud.card("Глава %d · %s" % [n, CHAPTERS[n - 1][0]], CHAPTERS[n - 1][1], 3.6 if not retry else 1.6)
+	if not entered:
+		hud.card("Глава %d · %s" % [n, CHAPTERS[n - 1][0]], CHAPTERS[n - 1][1], 3.6 if not retry else 1.6)
 	# чёрный экран успевает нарисоваться до тяжёлой сборки уровня
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -395,12 +403,17 @@ func start_chapter(n: int, retry := false) -> void:
 		if g == gen:
 			menu()
 		return
-	_add_world(load("res://src/levels/%s.gd" % LEVELS[n - 1]).new())
+	if OUTSIDE.has(n) and checkpoint == 0 and not entered:
+		var w = load("res://src/levels/outside.gd").new()
+		w.place = OUTSIDE[n]
+		_add_world(w)
+	else:
+		_add_world(load("res://src/levels/%s.gd" % LEVELS[n - 1]).new())
 	_add_player()
 	_apply_quality()
 	if n == 1 and not retry and checkpoint == 0:
 		Snd.voice("n_intro")
-	await wait(3.2 if not retry else 1.2)
+	await wait(0.3 if entered else (3.2 if not retry else 1.2))
 	if g != gen:
 		return
 	world.begin(retry)
@@ -429,6 +442,12 @@ func cutscene() -> void:
 
 
 ## Запомнить место: после смерти начнём отсюда.
+## С улицы внутрь торгового центра.
+func go_inside() -> void:
+	inside = true
+	start_chapter(chapter, true)
+
+
 func save_point(n: int) -> void:
 	if n > checkpoint:
 		checkpoint = n

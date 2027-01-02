@@ -16,36 +16,42 @@ func build() -> void:
 	H = 4.2
 	MAP = [
 		"##########################",
-		"#P...#........#.....#....#",
-		"#....#.####.#.#.###.#.1..#",
-		"#....b.#..#.#...#...b....#",
-		"##.###.#..#.#####.#.#....#",
-		"#......#.........#..####.#",
-		"#.####.#####.###.#.......#",
-		"#.#..#.....#...#.#.#####.#",
-		"#.#..#####.###.#.#.#...#.#",
-		"#.#......b...#...#.#...b.#",
-		"#.######.###.#####.#...#.#",
-		"#......#...#.......#####.#",
-		"######.###.#####.#.......#",
-		"#....#...#.....#.#.#####.#",
-		"#.2..b.#.#####.#.#.#...#.#",
-		"#....#.#.......#.#.b.3.#.#",
-		"#....#.#########.#.#...#.#",
-		"#.####...........#.#####.#",
-		"#..#.#####.#####.#.......#",
-		"#..#.......#...b...#####.#",
-		"#..#########.E.#.#.......#",
+		"#VVVVVV#....#VVV#....#VVV#",
+		"#VVVVVV#.1..#VVV#.k..#VVV#",
+		"#VVVVVV#....#VVV#....#VVV#",
+		"#VVVVVV##bb##VVV##..##VVV#",
+		"#............b...........#",
+		"#............b...........#",
+		"#..VVVV..VVVVVVVV..VVVV..#",
+		"#..V##V..V######V..V##V..#",
+		"#..VVVV..VVVVVVVV..VVVV..#",
+		"#........................#",
+		"#.......................P#",
+		"#..VVVV..VVVVVVVV..VVVV..#",
+		"#..V##V..V######V..V##V..#",
+		"#..VVVV..VVVVVVVV..VVVV..#",
+		"#......b.................#",
+		"#......b.................#",
+		"###bb###VVVV#b#VVVV##bb###",
+		"#......#VVVV#.#VVVV#.....#",
+		"#..2...#VVVV#E#VVVV#..3..#",
+		"#......#VVVV###VVVV#.....#",
 		"##########################",
 	]
-	tex.floor = "terrazzo2"
-	tex.floor_tint = Color(1.6, 1.6, 1.6)
-	tex.wall = "plaster"
-	tex.wall_tint = Color(0.72, 0.72, 0.72)
-	lamp_dead = 0.72
-	build_mall(0.05, 0.75)
+	tex.floor = "porc"
+	tex.floor_tint = Color(0.55, 0.55, 0.55)
+	tex.floor_uv = 1.2
+	tex.wall = "paintw"
+	tex.ceil = "oceil"
+	tex.wall_tint = Color(0.6, 0.6, 0.6)
+	tex.ceil_tint = Color(0.5, 0.5, 0.5)
+	lamp_dead = 0.62
+	build_mall(0.03, 0.95)
+	_gallery()
 	env.adjustment_saturation = 0.0
 	commit()
+	put_labels()
+	label3d("КИНО", at(13, 6) + Vector3(C * 0.5 + 1.0, 3.5, C * 0.5 - 0.1), PI, 0.9, Color(0.8, 0.35, 1.0), "ui").shaded = false
 	for r in MAP.size():
 		for c in MAP[r].length():
 			if MAP[r][c] == "b":
@@ -54,14 +60,56 @@ func build() -> void:
 	for i in 3:
 		_easel(i)
 	start_pos = mark("P")
-	start_yaw = PI
+	start_yaw = PI / 2
 	build_astar()
 
 
+## Галерея: скамейки, кадки, островки посреди прохода, световой фонарь.
+func _gallery() -> void:
+	var wood = pbr("pwood", Color(1.0, 0.75, 0.55))
+	var pot = color_mat(Color(0.7, 0.7, 0.68), 0.4)
+	var leaf = color_mat(Color(0.05, 0.16, 0.06), 0.8)
+	for q in [[4, 10.5], [20, 10.5], [5, 5.5], [20, 15.5]]:
+		var o = at(q[0], q[1])
+		box(o + Vector3(0, 0.44, 0), Vector3(1.9, 0.07, 0.5), wood, true)
+		for s in [-0.75, 0.75]:
+			box(o + Vector3(s, 0.21, 0), Vector3(0.06, 0.42, 0.42), color_mat(Color(0.2, 0.2, 0.22), 0.4, 0.6))
+		for s in [-1.4, 1.4]:
+			box(o + Vector3(s, 0.3, 0), Vector3(0.55, 0.6, 0.55), pot, true)
+			for k in 9:
+				var g = k * 2.4
+				rod(o + Vector3(s, 0.55, 0), o + Vector3(s + cos(g) * 0.45, 1.1 + 0.07 * k, sin(g) * 0.45), 0.05, 0.005, leaf, 4)
+	# торговые островки
+	for q in [[9, 10.5], [16, 10.5], [10, 15.5]]:
+		var o = at(q[0], q[1])
+		box(o + Vector3(0, 0.5, 0), Vector3(2.0, 1.0, 1.0), color_mat(Color(0.16, 0.15, 0.18), 0.3, 0.3), true)
+		box(o + Vector3(0, 1.3, 0), Vector3(1.9, 0.6, 0.9), color_mat(Color(0.6, 0.72, 0.8, 0.2), 0.03, 0.6))
+		box(o + Vector3(0, 1.02, 0), Vector3(1.9, 0.03, 0.9), glow_mat(Color(1.0, 0.92, 0.8), 0.7))
+		for k in 10:
+			box(o + Vector3(-0.8 + k * 0.17, 1.09, rng.randf_range(-0.3, 0.3)), Vector3(0.09, 0.1, 0.09), color_mat(GOODS[k % GOODS.size()] * 1.6, 0.3, 0.3))
+	# стеклянный фонарь в потолке над средней галереей
+	var white = color_mat(Color(0.8, 0.8, 0.82), 0.4, 0.3)
+	for k in 22:
+		box(at(2 + k, 10.5) + Vector3(0, H - 0.03, 0), Vector3(C - 0.25, 0.05, C * 1.1), color_mat(Color(0.05, 0.07, 0.12), 0.08, 0.5, Color(0.12, 0.16, 0.28), 0.7))
+		box(at(2 + k, 10.5) + Vector3(C * 0.5, H - 0.1, 0), Vector3(0.12, 0.2, C * 1.15), white)
+
+
+## Глухая перегородка «РЕМОНТ»: под синим светом её нет.
 func _blue_wall(p: Vector3) -> void:
 	var b = BoxMesh.new()
 	b.size = Vector3(C, H, C)
-	var mi = mesh(b, p + Vector3(0, H * 0.5, 0), pbr(tex.wall, tex.wall_tint))
+	var mi = mesh(b, p + Vector3(0, H * 0.5, 0), pbr("plaster3", Color(0.8, 0.8, 0.8)))
+	for k in 4:
+		var l = Label3D.new()
+		l.text = "РЕМОНТ"
+		l.font = load("res://assets/fonts/ui.ttf")
+		l.font_size = 96
+		l.pixel_size = 0.005
+		l.modulate = Color(0.25, 0.25, 0.25)
+		l.double_sided = false
+		l.rotation.y = k * PI / 2
+		l.position = Basis(Vector3.UP, k * PI / 2) * Vector3(0, -0.2, C * 0.5 + 0.02)
+		mi.add_child(l)
 	blue_walls.append([mi, add_wall(p.x - C * 0.5, p.z - C * 0.5, p.x + C * 0.5, p.z + C * 0.5)])
 
 
@@ -74,8 +122,8 @@ func _blue_label(text: String, p: Vector3, yaw: float, size := 0.45) -> void:
 
 func _hints() -> void:
 	# стрелки к картинам и к проходам сквозь стены
-	_blue_label("СТЕНЫ ЗДЕСЬ НЕТ", at(4, 3) + Vector3(C * 0.5 - 0.05, 2.0, 0), -PI / 2, 0.3)
-	for a in [[6, 1, 0.0, "НАПРАВО"], [12, 3, PI, "ПРЯМО"], [19, 1, 0.0, "1 →"], [1, 5, 0.0, "2 ↓"], [4, 17, PI, "ОНА ЗДЕСЬ БЫЛА"], [17, 5, 0.0, "3 ↓"], [24, 11, -PI / 2, "НЕ СВЕТИ БЕЛЫМ"], [8, 17, PI, "← ВЫХОД →"], [16, 11, PI, "ОНИ СЛЕПНУТ ОТ КРАСНОГО"]]:
+	_blue_label("СТЕНЫ ЗДЕСЬ НЕТ", at(12, 5) + Vector3(C * 0.5 - 0.05, 2.0, 0), -PI / 2, 0.3)
+	for a in [[7, 5, 0.0, "1 →"], [12, 5, 0.0, "← 1"], [2, 16, PI, "← 2"], [6, 16, PI, "2 →"], [20, 16, PI, "← 3"], [23, 16, PI, "3 →"], [24, 10, -PI / 2, "НЕ СВЕТИ БЕЛЫМ"], [1, 10, PI / 2, "ОНА ЗДЕСЬ БЫЛА"], [12, 16, PI, "← ВЫХОД"], [13, 11, PI, "ОНИ СЛЕПНУТ ОТ КРАСНОГО"]]:
 		var n = Vector3(sin(a[2]), 0, cos(a[2]))
 		_blue_label(a[3], at(a[0], a[1]) - n * (C * 0.5 - 0.05) + Vector3(0, 1.9, 0), a[2], 0.34)
 
@@ -291,7 +339,7 @@ func _paint(i: int) -> void:
 	main.resume_player(p + Vector3(0, 0, 1.3), p + Vector3(0, 0, 4))
 	_stalker(at(18, 11))
 	if painted == 3:
-		_stalker(at(8, 17))
+		_stalker(at(8, 16))
 		Snd.music("fight", 1.0)
 	_goal()
 

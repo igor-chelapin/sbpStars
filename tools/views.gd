@@ -389,6 +389,48 @@ func _run() -> void:
 			await drag(1, H._human_at(), Vector2.ZERO)
 			if k2 == 45: await shot("hold", 2)
 		print("HUMAN follow: beast=", p.beast, " events=", k2, " moved=", snappedf(z.distance_to(p.position), 0.1), " holding=", p.holding)
+	if want("malls"):
+		for q in [[4, [[3, 19.5, 12, 8, 1.7], [10.6, 15.6, 10.6, 2, 1.6], [17, 9, 30, 9, 1.7], [22, 19.6, 4, 16.5, 1.7]]], [5, [[13.5, 13.4, 9, 5, 2.4], [4.5, 13.5, 22, 7, 3.0], [24.5, 7, 8, 11, 2.2], [13.5, 12.5, 13.5, 4, 1.7]]], [6, [[24, 10.5, 2, 10.5, 1.7], [12, 5.5, 2, 6, 1.7], [18, 16, 20, 6, 1.7], [5, 18.6, 3.5, 19, 1.7]]], [7, [[4, 4.2, 4, 12, 1.7], [4, 10.6, 4, 4, 1.7], [13, 8.3, 13, 5, 1.7]]]]:
+			main.inside = true
+			await chapter(q[0])
+			main.state = "cutscene"
+			main.hud.set_mode("cutscene")
+			if main.world.get("beast"): main.world.beast.visible = false
+			await frames(20)
+			var n = 0
+			for v in q[1]:
+				n += 1
+				await look(main.world.at(v[0], v[1]) + Vector3(0, v[4], 0), main.world.at(v[2], v[3]) + Vector3(0, v[4] + (1.5 if q[0] == 5 else 0.0), 0), 75.0)
+				await shot("m%d_%d" % [q[0], n], 5)
+	if want("fridge"):
+		await chapter(2)
+		main.state = "cutscene"
+		main.hud.set_mode("cutscene")
+		main.player.torch.visible = false
+		var w = main.world
+		w.fridge_door.rotation.y = 1.8
+		w.fridge_light.light_energy = 0.9
+		w._fridge_fill.light_energy = 0.55
+		await look(Vector3(-2.86, 1.32, -3.88), Vector3(-3.62, 0.9, -3.9), 72.0)
+		await shot("fr1", 12)
+		await look(Vector3(-3.05, 1.0, -3.8), Vector3(-3.6, 0.85, -3.88), 60.0)
+		await shot("fr2", 4)
+		main.player.torch.visible = true
+		await look(Vector3(-3.05, 1.35, 0.75), Vector3(-3.6, 0.88, 0.62), 50.0)
+		await shot("fr3", 6)
+	if want("out"):
+		for q in [[4, "a"], [5, "r"], [6, "k"], [7, "b"]]:
+			await chapter(q[0])
+			main.state = "cutscene"
+			main.hud.set_mode("cutscene")
+			await frames(20)
+			var w = main.world
+			await at(w.start_pos, w.start_yaw)
+			await shot("o%s1" % q[1], 5)
+			await look(w.P(5, 1.7, 17), w.P(0, 6.0, 0), 80.0)
+			await shot("o%s2" % q[1], 5)
+			await look(w.P(1, 1.6, 7), w.P(0, 1.8, 0), 75.0)
+			await shot("o%s3" % q[1], 5)
 	get_tree().quit(0)
 
 

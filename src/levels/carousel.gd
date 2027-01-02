@@ -23,44 +23,62 @@ var stage := 0
 
 func build() -> void:
 	step_sound = "step_tile"
-	C = 3.4
-	H = 3.5
+	# по фото «Браво Сити»: широкая белая галерея с витринами по сторонам
+	C = 4.8
+	H = 4.3
 	MAP = [
-		"######################",
-		"#######.##############",
-		"#######.###.........##",
-		"####....###.........##",
-		"####.######.........##",
-		"####.######.........##",
-		"####.######....K....##",
-		"####.######.........##",
-		"####.######.........##",
-		"####.######.........##",
-		"####.######.........##",
-		"####.######.........##",
-		"#....######....Q....##",
-		"#.####################",
-		"#.####################",
-		"######################",
+		"###################",
+		"#######.###########",
+		"#######.###########",
+		"####....###########",
+		"####.######.....###",
+		"####.######.....###",
+		"###V.V#####..K..###",
+		"####.V#####.....###",
+		"###V.######..Q..###",
+		"###V.V#############",
+		"####.##############",
+		"###V.V#############",
+		"#....##############",
+		"#.#################",
+		"#.#################",
+		"###################",
 	]
-	tex.floor = "terrazzo"
-	tex.floor_tint = Color(0.75, 0.68, 0.6)
-	tex.wall = "plaster4"
-	tex.wall_tint = Color(0.66, 0.6, 0.42)
-	tex.ceil_tint = Color(0.5, 0.5, 0.48)
+	tex.floor = "porc"
+	tex.floor_uv = 1.2
+	tex.floor_tint = Color(0.5, 0.49, 0.47)
+	tex.wall = "paintw"
+	tex.ceil = "oceil"
+	tex.wall_tint = Color(0.55, 0.53, 0.5)
+	tex.ceil_tint = Color(0.45, 0.45, 0.44)
 	lamp_every = 1000
-	build_mall(0.03, 0.9)
+	build_mall(0.022, 1.0)
+	_gallery()
 	# ровный ряд ламп
 	for r in [4, 6, 8, 10]:
 		_tube(at(4, r), true)
 	_tube(at(5.6, 3), true)
 	_tube(at(2.6, 12), true)
 	commit()
+	put_labels()
 	_furniture()
 	_hall()
 	start_pos = at(5.4, 3)
 	start_yaw = PI / 2
 	build_astar()
+
+
+## Карнизы, красный пояс и световые короба вдоль галереи.
+func _gallery() -> void:
+	var red = color_mat(Color(0.45, 0.02, 0.03), 0.35)
+	var white = color_mat(Color(0.75, 0.75, 0.74), 0.5)
+	for s in [-1.0, 1.0]:
+		box(at(4, 7.5) + Vector3(s * (W - 0.12), H - 0.25, 0), Vector3(0.24, 0.5, C * 8.0), white)
+		box(at(4, 7.5) + Vector3(s * (W - 0.25), H - 0.42, 0), Vector3(0.03, 0.1, C * 8.0), red)
+		box(at(4, 7.5) + Vector3(s * 1.1, H - 0.03, 0), Vector3(0.1, 0.05, C * 8.0), red)
+	for r in range(4, 12):
+		for x in [-1.7, 1.7]:
+			box(at(4, r) + Vector3(x, H - 0.02, 1.2), Vector3(0.22, 0.03, 0.22), glow_mat(Color(1.0, 0.95, 0.85), 1.6))
 
 
 func _portrait(kind: String, style: Dictionary, evil: bool) -> Texture2D:
@@ -110,7 +128,7 @@ func _bm(s: Vector3) -> BoxMesh:
 	return b
 
 
-const W := 1.7    # от середины коридора до стены
+const W := 2.4    # от середины коридора до стены
 
 func _furniture() -> void:
 	poster_ok = _portrait("lera", {"shade": 0.75}, false)
@@ -118,7 +136,7 @@ func _furniture() -> void:
 	poster_you = _portrait("hero", {"shade": 0.6}, false)
 	# плакаты слева (на стене x-)
 	for i in 3:
-		var n = _node("poster%d" % i, at(4, 5 + i * 2.4) + Vector3(-W + 0.03, 1.75, 0))
+		var n = _node("poster%d" % i, at(4, [5, 7, 10][i]) + Vector3(-W + 0.03, 1.75, 0))
 		mesh(_bm(Vector3(0.03, 1.5, 1.1)), Vector3.ZERO, color_mat(Color(0.12, 0.1, 0.08), 0.5), n)
 		var q = QuadMesh.new()
 		q.size = Vector2(1.0, 1.32)
@@ -132,7 +150,7 @@ func _furniture() -> void:
 		n.set_meta("mat", m)
 	# двери справа
 	for i in 3:
-		var n = _node("door%d" % i, at(4, 4.9 + i * 2.6) + Vector3(W - 0.04, 0, 0))
+		var n = _node("door%d" % i, at(4, [5, 8, 10][i]) + Vector3(W - 0.04, 0, 0))
 		mesh(_bm(Vector3(0.08, 2.2, 1.0)), Vector3(0, 1.1, 0), pbr("plates", Color(0.45, 0.4, 0.35), 0.6, 0.4), n)
 		mesh(_bm(Vector3(0.12, 0.05, 0.16)), Vector3(-0.06, 1.05, 0.36), color_mat(Color(0.7, 0.7, 0.7), 0.25, 0.9), n)
 	items["door2"].visible = false
@@ -340,7 +358,7 @@ func _finish_loop() -> void:
 
 func _hall() -> void:
 	ride = Node3D.new()
-	ride.position = at(15, 6)
+	ride.position = at(13, 6)
 	add_child(ride)
 	var red = pbr("paint", Color(1.0, 0.3, 0.28), 0.5, 0.2)
 	var gold = color_mat(Color(0.8, 0.55, 0.2), 0.3, 0.85)
@@ -381,13 +399,13 @@ func _hall() -> void:
 		bulb.radius = 0.07
 		bulb.height = 0.14
 		mesh(bulb, Vector3(cos(a + 0.4), 0, sin(a + 0.4)) * 4.3 + Vector3(0, 2.7, 0), glow_mat(Color(1.0, 0.7, 0.3), 4.0), ride)
-	add_wall(at(15, 6).x - 3.3, at(15, 6).z - 3.3, at(15, 6).x + 3.3, at(15, 6).z + 3.3, false)
-	omni(at(15, 6) + Vector3(0, 2.4, 4.6), Color(1.0, 0.6, 0.3), 4.0, 10.0)
-	omni(at(15, 6) + Vector3(0, 2.4, -4.6), Color(1.0, 0.25, 0.2), 3.0, 9.0)
-	label3d("НЕ КАТАЙСЯ ОДИН", at(15, 2) + Vector3(0, 2.4, -C * 0.5 + 0.03), 0.0, 0.7, Color(0.5, 0.02, 0.02))
+	add_wall(at(13, 6).x - 3.3, at(13, 6).z - 3.3, at(13, 6).x + 3.3, at(13, 6).z + 3.3, false)
+	omni(at(13, 6) + Vector3(0, 2.4, 4.6), Color(1.0, 0.6, 0.3), 4.0, 10.0)
+	omni(at(13, 6) + Vector3(0, 2.4, -4.6), Color(1.0, 0.25, 0.2), 3.0, 9.0)
+	label3d("НЕ КАТАЙСЯ ОДИН", at(13, 4) + Vector3(0, 2.4, -C * 0.5 + 0.03), 0.0, 0.7, Color(0.5, 0.02, 0.02))
 	# пульт и дверь
-	mesh(_bm(Vector3(0.7, 1.1, 0.5)), at(18.6, 10) + Vector3(0, 0.55, 0), color_mat(Color(0.2, 0.22, 0.25), 0.4, 0.5))
-	mesh(_bm(Vector3(1.4, 2.5, 0.12)), at(15, 12) + Vector3(0, 1.25, C * 0.5 - 0.05), pbr("plates", Color(0.5, 0.3, 0.25), 0.6, 0.5))
+	mesh(_bm(Vector3(0.7, 1.1, 0.5)), at(15.1, 8.0) + Vector3(0, 0.55, 0), color_mat(Color(0.2, 0.22, 0.25), 0.4, 0.5))
+	mesh(_bm(Vector3(1.4, 2.5, 0.12)), at(13, 8) + Vector3(0, 1.25, C * 0.5 - 0.05), pbr("plates", Color(0.5, 0.3, 0.25), 0.6, 0.5))
 
 
 func _horse(parent: Node3D, p: Vector3, yaw: float, c: Color) -> void:
@@ -422,15 +440,15 @@ func _horse(parent: Node3D, p: Vector3, yaw: float, c: Color) -> void:
 
 func _to_hall() -> void:
 	stage = 1
-	main.player.teleport(at(15, 11.3), 0.0)
+	main.player.teleport(at(13, 8.3), 0.0)
 	main.player.walk_speed = 3.0
 	main.play_mode()
 	Snd.music("lera", 1.0)
 	ride_speed = 0.9
 	main.goal("Останови карусель")
-	bot_goal = at(18.0, 10)
-	objective = at(18.6, 10) + Vector3(0, 1.2, 0)
-	add_spot("brake", at(18.3, 10), 2.0, "Крутить тормоз", _brake, "turn", {"need": 6.0, "y": 1.1, "keep": true, "step": func(k): ride_speed = 0.9 * (1.0 - k)})
+	bot_goal = at(14.6, 8.0)
+	objective = at(15.1, 8.0) + Vector3(0, 1.2, 0)
+	add_spot("brake", at(14.8, 8.0), 2.0, "Крутить тормоз", _brake, "turn", {"need": 6.0, "y": 1.1, "keep": true, "step": func(k): ride_speed = 0.9 * (1.0 - k)})
 	get_tree().create_timer(2.0, false).timeout.connect(func(): if is_inside_tree(): main.line("l_circle", "Покатаемся ещё?"))
 
 
@@ -446,14 +464,14 @@ func _brake() -> void:
 	await main.wait(7.4)
 	if g != main.gen: return
 	main.goal("Уходи")
-	objective = at(15, 12) + Vector3(0, 1.3, 0)
-	bot_goal = at(15, 12)
+	objective = at(13, 8) + Vector3(0, 1.3, 0)
+	bot_goal = at(13, 8)
 	# она слезла, пока ты слушал
 	var r = ride.get_node("rider")
 	r.visible = false
-	var l = actor("lera", at(15, 11.0), {"red_eyes": true})
+	var l = actor("lera", at(13, 7.9), {"red_eyes": true})
 	l.visible = false
-	add_trigger("turn", Rect2(at(12, 0).x - 2, at(0, 10.2).z, 24, 8), func():
+	add_trigger("turn", Rect2(at(9, 0).x - 2, at(0, 7.4).z, 24, 8), func():
 		l.visible = true
 		l.face(main.player.position)
 		l.mood("HA_Fung1", 1.0)
@@ -462,7 +480,7 @@ func _brake() -> void:
 		main.player.shake(0.8)
 		main.hud.fx.glitch = 1.0
 		get_tree().create_timer(0.7, false).timeout.connect(func(): if is_instance_valid(l): l.queue_free()))
-	add_spot("out", at(15, 12), 2.0, "Навалиться на дверь", _leave, "hold", {"need": 2.2, "y": 1.3})
+	add_spot("out", at(13, 8), 2.0, "Навалиться на дверь", _leave, "hold", {"need": 2.2, "y": 1.3})
 
 
 func _leave() -> void:

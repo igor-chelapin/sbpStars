@@ -13,6 +13,7 @@
 - Персонажи: образцы VRoid Studio, pixiv (CC0)
 - Анимации: Universal Animation Library 1 и 2, Quaternius (CC0)
 - Текстуры: ambientCG (CC0)
+- Модели еды: Poly Haven (CC0)
 - Horror Sound Library, Little Robot Sound Factory (CC-BY 3.0)
 - Footsteps, congusbongus (CC-BY 3.0)
 - Звуки: Kenney, rubberduck, Ogrebane, psychhead_, Independent.nu (CC0)
