@@ -162,6 +162,7 @@ func _add_world(w) -> void:
 
 
 func _add_player() -> void:
+	hud.shake_hint(0.0)
 	player = Player.new()
 	player.process_mode = Node.PROCESS_MODE_PAUSABLE
 	player.main = self

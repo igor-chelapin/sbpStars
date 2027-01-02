@@ -208,6 +208,8 @@ func _shake_torch(delta: float) -> void:
 	if (a - _acc).length() > 7.0:
 		charge(delta * 2.2)
 	_acc = a
+	if not torch_dead:          # только что ожил: подсказку уже убрали
+		return
 	torch_charge = maxf(0.0, torch_charge - delta * 0.05)
 	main.hud.shake_hint(maxf(0.02, torch_charge))
 
