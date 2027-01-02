@@ -335,6 +335,19 @@ func _run() -> void:
 		main.hud.boss_hp = 0.7
 		main.player.turn_beast()
 		await shot("k_beast", 22)
+	if want("cred"):
+		main.menu()
+		await frames(70)
+		await shot("menu", 4)
+		main.on_button("credits")
+		await frames(5)
+		main.hud._credits_y = 560.0
+		await shot("cred1", 3)
+		main.hud._credits_y = 1150.0
+		await shot("cred2", 3)
+		print("MUSIC ", Snd._current, " playing=", Snd._music[Snd._active].playing)
+		main.on_button("menu")
+		print("MUSIC ", Snd._current)
 	get_tree().quit(0)
 
 

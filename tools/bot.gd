@@ -72,6 +72,7 @@ func _process(delta: float) -> void:
 	if _shot_t >= every:
 		_shot_t = 0.0
 		_shot(key)
+		print("[bot] music=", Snd._current, " ", key)
 		if main.player:
 			print("[bot]   pos=%s hp=%.0f hunger=%.0f ghouls=%d %s" % [str(main.player.position.snapped(Vector3(0.1, 0.1, 0.1))), main.player.health, main.player.hunger, main.world.ghouls.size(), ("boss=%.0f %s" % [main.boss.hp, main.boss.state]) if main.boss and is_instance_valid(main.boss) else ""])
 	if _state_t > 420.0:

@@ -706,6 +706,7 @@ func _draw_ui() -> void:
 		_text(f_title, Vector2(m + 30, 150), "ТАМБОВСКИЙ\nГУЛЬ", 84, Color(0.86, 0.05, 0.07), -1.0, HORIZONTAL_ALIGNMENT_LEFT, 12)
 		_text(f_serif, Vector2(m + 36, 318), "Она ждёт тебя у подъезда. Версия 0.3", 22, Color(0.9, 0.86, 0.84, 0.85))
 		_text(f_ui, Vector2(s.x - m - 330, s.y - 26), "НАДЕНЬ НАУШНИКИ", 20, Color(1, 1, 1, 0.45 + 0.25 * sin(_time * 2.0)))
+		_text(f_ui, Vector2(m + 36, 350), "CHELYAP × Claude", 17, Color(1.0, 0.45, 0.42, 0.8))
 	elif mode == "chapters":
 		_draw_map(s, m)
 	elif mode == "geo":

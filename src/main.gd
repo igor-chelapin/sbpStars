@@ -25,6 +25,10 @@ const CREDITS = [
 	"#ТАМБОВСКИЙ ГУЛЬ",
 	"версия 0.3 · игра для своих",
 	"",
+	"#Авторы",
+	"CHELYAP: идея, сюжет, голос героя",
+	"Claude (Anthropic): код, сборка, сценарий",
+	"",
 	"#Тамбов",
 	"Дома и улицы: © участники OpenStreetMap (ODbL)",
 	"",
@@ -40,7 +44,8 @@ const CREDITS = [
 	"Звуки ужаса: Little Robot Sound Factory, CC-BY 3.0",
 	"Шаги: congusbongus, CC-BY 3.0",
 	"Звуки: Kenney, rubberduck, Ogrebane, psychhead_, Independent.nu (CC0)",
-	"Музыка: написана для этой игры",
+	"Музыка в игре: написана для неё",
+	"В концовке и титрах: «Unravel», TK from Ling tosite sigure",
 	"Приёмы: gamedev-skills/awesome-gamedev-agent-skills (Apache-2.0)",
 	"Шрифты: Rubik Wet Paint, PT Serif, Russo One (OFL)",
 	"",
@@ -264,6 +269,7 @@ func on_button(id: String) -> void:
 		"credits":
 			hud.set_mode("credits")
 			state = "credits"
+			Snd.finale(1.0)
 		"menu":
 			menu()
 		"resume":
@@ -879,7 +885,7 @@ func ending(kind: String) -> void:
 		hud.fade_to(1.0, 0.9)
 		await wait(1.6)
 		if g != gen: return
-		Snd.music("ending", 1.0)
+		Snd.finale(1.0)
 		hud.card("КОНЦОВКА: КРУГ ДВЕНАДЦАТЫЙ", "Ты больше не голоден. И снова ничего не помнишь. Последний автобус уходит в два часа ночи. " + found, 9.0)
 		await wait(9.5)
 	elif kind == "human":
@@ -927,10 +933,11 @@ func ending(kind: String) -> void:
 	if g != gen: return
 	state = "credits"
 	hud.set_mode("credits")
+	Snd.finale(1.0)
 
 
 func _dawn() -> void:
-	Snd.music("ending", 2.0)
+	Snd.finale(2.0)
 	Snd.rain(false)
 	world.env.ambient_light_color = Color(0.9, 0.62, 0.45)
 	create_tween().tween_property(world.env, "ambient_light_energy", 2.4, 3.5)

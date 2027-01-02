@@ -123,10 +123,17 @@ func music(track: String, fade := 2.0) -> void:
 		t.tween_callback(old.stop)
 	if track == "":
 		return
-	now.stream = _stream("res://assets/music/%s.ogg" % track, track != "ending")
+	var own = "res://private/music/%s.mp3" % track
+	var song = ResourceLoader.exists(own)
+	now.stream = _stream(own if song else "res://assets/music/%s.ogg" % track, track != "ending")
 	now.volume_db = -40.0
 	now.play()
-	create_tween().tween_property(now, "volume_db", -5.0, fade)
+	create_tween().tween_property(now, "volume_db", -8.0 if song else -5.0, fade)
+
+
+## Концовка и титры. Песня лежит только в личной папке; без неё играет своя мелодия.
+func finale(fade := 2.0) -> void:
+	music("unravel" if ResourceLoader.exists("res://private/music/unravel.mp3") else "ending", fade)
 
 
 func ambience(sound: String, db := -14.0) -> void:
